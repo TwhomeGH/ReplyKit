@@ -19,6 +19,8 @@ struct AVLagReportView: View {
             Section(AppLanguage.localized("avLag.current")) {
                 if let latest = model.latest {
                     row("session", latest.session)
+                    row(AppLanguage.localized("avLag.sampledAt"), timestamp(latest.sampledAt))
+                    row(AppLanguage.localized("avLag.sampledAge"), seconds(max(0, Date().timeIntervalSince(latest.sampledAt))))
                     row(AppLanguage.localized("avLag.recording.group"),
                         AVLagRecordingPresentation.group(model.recordingGroup))
                     if let started = model.recordingStartedAt {
@@ -73,6 +75,8 @@ struct AVLagReportView: View {
             Section(AppLanguage.localized("avLag.pressure.title")) {
                 if let item = latestPressure {
                     row(AppLanguage.localized("avLag.pressure.source"), item.source)
+                    row(AppLanguage.localized("avLag.sampledAt"), timestamp(item.sampledAt))
+                    row(AppLanguage.localized("avLag.sampledAge"), seconds(max(0, Date().timeIntervalSince(item.sampledAt))))
                     row(AppLanguage.localized("avLag.pressure.state"), item.pressure.state.rawValue)
                     row(AppLanguage.localized("avLag.pressure.counts"), "\(item.pressure.submitted) / \(item.pressure.callbacks) / \(item.pressure.delivered)")
                     row(AppLanguage.localized("avLag.pressure.pending"), "\(item.pressure.outstandingSubmissions) / \(item.pressure.undeliveredCallbacks)")
@@ -212,10 +216,11 @@ struct AVLagReportView: View {
     }
 
     /// 優先取 ScreenCaptureKit，沒有時退回 ReplayKit；只讀已收到的低頻快照。
-    private var latestPressure: (source: String, pressure: VideoEncoderPressureSnapshot)? {
+    /// sampledAt 是整個 StreamDiagnosticsSnapshot 的產生時間，不是 VT 回呼本身的時間。
+    private var latestPressure: (source: String, pressure: VideoEncoderPressureSnapshot, sampledAt: Date)? {
         for source in ["ScreenCaptureKit", "ReplayKit"] {
             if let snapshot = diagnostics.snapshots[source], let pressure = snapshot.encoderPressure {
-                return (source, pressure)
+                return (source, pressure, snapshot.sampledAt)
             }
         }
         return nil
@@ -231,5 +236,10 @@ struct AVLagReportView: View {
 
     private func seconds(_ value: Double?) -> String {
         value.map { String(format: "%.3f s", $0) } ?? "unknown"
+    }
+
+    /// 取樣時間使用目前時區；不把它說成 VT 回呼時間。
+    private func timestamp(_ date: Date) -> String {
+        date.formatted(date: .abbreviated, time: .standard)
     }
 }

@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.11.29 AV Lag：編碼壓力與取樣時間（GMT+8）
+
+- AV Lag 目前區段顯示 `sampledAt` 與取樣距今；避免把舊樣本誤認為現在。
+- 編碼壓力區段顯示同一個 `StreamDiagnosticsSnapshot.sampledAt` 與距今，並明說它是快照產生時間，不是 VT 回呼時間。
+- 新增 `avLag.sampledAt`／`avLag.sampledAge` 的 zh-Hant／en／ja 字串；Swift parse 與 xcstrings JSON 檢查通過，Apple CI 待驗證。
+
 ## 2026.11.27 診斷匯出：場次範圍與 CoverageGap（GMT+8）
 
 - 匯出新增「上次前景到現在」「推流中：本次推流到現在」「上次推流：起點到現在」「上次推流期間」；推流區間由 `AppSession.markStreamStart()`／`markStreamEnd()` 記錄，停播後仍可匯出「上次推流：起點到現在」。
