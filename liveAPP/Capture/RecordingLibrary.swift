@@ -224,6 +224,7 @@ import Photos
                 }.buttonStyle(.borderless)
                 HStack {
                     Button("播放") { playing = item }
+                        .disabled(library.mergingGroups.contains(item.segmentGroup ?? item.mergedFromGroup ?? item.id))
                     ShareLink("分享／匯出", item: library.fileURL(for: item.id))
                     Button(saving == item.id ? "儲存中…" : "存入照片") {
                         saving = item.id
@@ -254,6 +255,8 @@ import Photos
                         DisclosureGroup {
                             ForEach(group.items) { item in recordingRow(item) }
                             Button(library.mergingGroups.contains(group.id) ? "合併中…" : "合併整場錄影") {
+                                // 合併會大量讀取原始片段；先關閉播放器，避免同時解碼／讀取造成卡住。
+                                playing = nil
                                 Task {
                                     do { _ = try await library.merge(group: group.id); message = "合併完成，原片段已保留。" }
                                     catch { message = error.localizedDescription }

@@ -8,6 +8,7 @@
 - 驗證：Swift parse 通過；需用這兩段實際重跑合併，確認輸出音訊不再超出影片，並檢查接縫處音訊偏移。
 - 另外，`tailGap < -2s` 只有在寫入端有 video drop 時才標成 `qualityIssue`；靜態畫面／來源 idle 造成的尾端差只記 `tailGapKind=noWriterDrops`，不再阻止整場合併。
 - `RecordingGroup.canMerge` 與 `RecordingGroupMerger` 都拒絕含 `qualityIssue` 的群組；避免把已知凍結缺口包成正常合併成品。
+- UI：合併期間禁用原片段播放，開始合併前關閉播放器；避免 AVAssetExportSession 讀取原始片段時 AVPlayer 同時解碼造成卡住。
 
 ## 2026.11.29 AV Lag：編碼壓力與取樣時間（GMT+8）
 
