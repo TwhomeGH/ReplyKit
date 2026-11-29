@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.11.29 HaishinKit pin 更新：IDR 重複請求修正（GMT+8）
+
+- ReplyKit 的兩份 `Package.resolved` 從 `ff407f56` 更新到 `b0a63e37`，包含 HaishinKit `013b651d` 的關鍵影格重複請求修正。
+- 舊 pin 仍會對同一個 GOP 邊界送出多個 `forceKeyFrame`，實測 20 秒內 31 個關鍵影格；更新後要重新量 FLV／SRS，確認每個 GOP 邊界只剩一個 IDR。
+- 這次只更新套件 pin，不改 ReplyKit 錄製與合併邏輯。
+
 ## 2026.11.29 分段錄影合併：以影片時間軸對齊音訊（GMT+8）
 
 - 症狀：兩段各自播放正常，但合併後音畫不同步。實測第一段 video 600.015s／audio 599.438s，第二段 video 2928.777s／audio 0.040–2931.837s。
