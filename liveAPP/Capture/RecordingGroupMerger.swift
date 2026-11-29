@@ -58,9 +58,16 @@ extension RecordingLibrary {
                 expectedCodec = codec
                 video.preferredTransform = transform
             }
-            let range = CMTimeRange(start: .zero, duration: duration)
-            let videoRange = CMTimeRangeGetIntersection(try await track.load(.timeRange), otherRange: range)
-            try video.insertTimeRange(videoRange, of: track, at: cursor + videoRange.start)
+            // 以影片時間軸作為合併長度；容器 duration 可能被較長的音訊尾巴撐大。
+            // 直接用 asset.duration 會讓下一段影片在音訊尾巴之後才開始，造成邊界凍結／音畫偏移。
+            let videoRange = try await track.load(.timeRange)
+            guard videoRange.duration > .zero else {
+                throw failure("片段 \(item.segmentNumber ?? 0) 的影片時間範圍無效。")
+            }
+            let videoStart = max(.zero, videoRange.start)
+            let videoDuration = videoRange.duration
+            let segmentRange = CMTimeRange(start: videoStart, duration: videoDuration)
+            try video.insertTimeRange(segmentRange, of: track, at: cursor)
             if let sound = try await asset.loadTracks(withMediaType: .audio).first {
                 let descriptions = try await sound.load(.formatDescriptions)
                 guard let description = descriptions.first,
@@ -73,13 +80,16 @@ extension RecordingLibrary {
                 }
                 expectedAudioFormat = signature
                 hasAudio = true
-                // 音訊可能晚於畫面開始；插入原始偏移，不把聲音提前。
-                let audioRange = CMTimeRangeGetIntersection(try await sound.load(.timeRange), otherRange: range)
+                // 音訊晚於影片時保留偏移；但裁到本段影片範圍，避免音訊尾巴
+                // 推進合併時間軸，讓下一段影片與音訊錯位。
+                let audioRange = CMTimeRangeGetIntersection(
+                    try await sound.load(.timeRange), otherRange: segmentRange)
                 if audioRange.duration > .zero {
-                    try audio.insertTimeRange(audioRange, of: sound, at: cursor + audioRange.start)
+                    let offset = audioRange.start - videoStart
+                    try audio.insertTimeRange(audioRange, of: sound, at: cursor + offset)
                 }
             }
-            cursor = cursor + duration
+            cursor = cursor + videoDuration
         }
         let result = try create()
         do {
