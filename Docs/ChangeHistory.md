@@ -6,6 +6,8 @@
 - 根因：`RecordingGroupMerger` 以 `asset.duration`（容器最大長度，可能被較長音訊尾巴撐大）作為 `cursor`，音訊又用 `cursor + audioRange.start` 插入；第二段音訊比影片長 3.06s 時，下一段影片會等到音訊尾巴結束才開始，造成邊界凍結／偏移。分段單獨播放時時間軸正常，所以看不出來。
 - 修正：以 video track `timeRange` 作為每段 canonical 長度；影片從 `cursor` 插入，音訊先與本段影片範圍取交集、保留 `audioStart − videoStart` 偏移，再插到 `cursor + offset`；`cursor` 只加影片長度。過長音訊尾巴在合併時裁掉。
 - 驗證：Swift parse 通過；需用這兩段實際重跑合併，確認輸出音訊不再超出影片，並檢查接縫處音訊偏移。
+- 另外，`tailGap < -2s` 只有在寫入端有 video drop 時才標成 `qualityIssue`；靜態畫面／來源 idle 造成的尾端差只記 `tailGapKind=noWriterDrops`，不再阻止整場合併。
+- `RecordingGroup.canMerge` 與 `RecordingGroupMerger` 都拒絕含 `qualityIssue` 的群組；避免把已知凍結缺口包成正常合併成品。
 
 ## 2026.11.29 AV Lag：編碼壓力與取樣時間（GMT+8）
 

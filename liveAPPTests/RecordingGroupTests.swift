@@ -23,6 +23,20 @@ struct RecordingGroupTests {
         #expect(!RecordingGroup(id: group, items: [first, pending]).canMerge)
     }
 
+    @Test func qualityIssueBlocksMergeEvenWhenSegmentsAreReady() {
+        let group = UUID()
+        var first = LocalRecording(id: UUID(), created: Date())
+        first.segmentGroup = group
+        first.segmentNumber = 1
+        first.transition(to: .ready)
+        first.qualityIssue = "影片尾端有缺口"
+        var second = LocalRecording(id: UUID(), created: Date())
+        second.segmentGroup = group
+        second.segmentNumber = 2
+        second.transition(to: .ready)
+        #expect(!RecordingGroup(id: group, items: [first, second]).canMerge)
+    }
+
     @Test func mergedOutputStaysInGroupWithoutDoubleCounting() {
         let group = UUID()
         var source = LocalRecording(id: UUID(), created: Date())

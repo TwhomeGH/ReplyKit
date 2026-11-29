@@ -14,8 +14,14 @@ extension RecordingLibrary {
         }
         guard beginMerge(group) else { throw failure("此群組已在合併中。") }
         defer { endMerge(group) }
-        guard let source = RecordingGroup.make(recordings).first(where: { $0.id == group }), source.canMerge else {
-            throw failure("需要至少兩個已完成且序號連續的片段，才能合併。")
+        guard let source = RecordingGroup.make(recordings).first(where: { $0.id == group }) else {
+            throw failure("找不到可合併的錄影群組。")
+        }
+        if source.hasQualityIssue {
+            throw failure("片段有影片缺口，直接合併會產生凍結區段；已保留原片段。")
+        }
+        guard source.canMerge else {
+            throw failure("需要至少兩個已完成、序號連續且沒有影片缺口的片段，才能合併。")
         }
         // 同一個群組只保留一份合併產物；重複按合併或自動合併時重用既有結果，
         // 不再產生第二個內容相同但 UUID 不同的檔案。

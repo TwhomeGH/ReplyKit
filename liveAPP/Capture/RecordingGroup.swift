@@ -29,9 +29,11 @@ struct RecordingGroup: Identifiable {
         }
         return "包含尚未完成或缺失片段，請展開檢查"
     }
-    /// 至少兩個完成片段，且序號從 1 連續，才可合併。
+    /// 至少兩個完成片段、序號從 1 連續，且沒有已知影片缺口，才可合併。
+    /// 有缺口的片段直接合併會把凍結區段包成正常成品，因此連手動合併也不放行。
     var canMerge: Bool {
-        segments.count >= 2 && segments.allSatisfy { $0.phase == .ready } &&
+        segments.count >= 2 && !hasQualityIssue &&
+        segments.allSatisfy { $0.phase == .ready } &&
         segments.compactMap(\.segmentNumber).sorted() == Array(1...segments.count)
     }
 

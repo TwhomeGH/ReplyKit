@@ -394,9 +394,16 @@ actor RecordingSegmentWriter {
         if let id, lastVideo.isValid, audioEnd.isValid {
             let tailGap = lastVideo.seconds - audioEnd.seconds
             if tailGap < -2 {
-                await library.markQualityIssue(
-                    id,
-                    issue: String(format: "影片尾端比音訊少 %.1f 秒；背景擷取可能停止，未自動合併。", -tailGap))
+                let videoDrops = dropReasons.filter { $0.key.hasPrefix("video.") }.values.reduce(0, +)
+                if videoDrops > 0 {
+                    await library.markQualityIssue(
+                        id,
+                        issue: String(format: "影片尾端比音訊少 %.1f 秒，且有 %d 個寫入端影片丟棄；未自動合併。", -tailGap, videoDrops))
+                } else {
+                    // 靜態畫面／來源 Idle 會讓最後一個 video PTS 停在原地，
+                    // 但 audio 仍持續；沒有寫入端 video drop 時不要誤標成片段缺口。
+                    sendlog(message: "[SegmentedRecording] group=\(group) segment=\(number) tailGapKind=noWriterDrops tailGap=\(String(format: "%.3f", tailGap))")
+                }
             }
         }
         
@@ -453,8 +460,9 @@ actor RecordingSegmentWriter {
         var qualityWarning = ""
         if lastVideo.isValid, audioEnd.isValid {
             let tailGap = lastVideo.seconds - audioEnd.seconds
-            if tailGap < -2 {
-                qualityWarning = String(format: " · 影片尾端比音訊少 %.1f 秒，背景擷取可能停止", -tailGap)
+            let videoDrops = dropReasons.filter { $0.key.hasPrefix("video.") }.values.reduce(0, +)
+            if tailGap < -2, videoDrops > 0 {
+                qualityWarning = String(format: " · 影片尾端比音訊少 %.1f 秒，且有 %d 個寫入端影片丟棄", -tailGap, videoDrops)
             }
         }
         await library.update(id, phase: phase, duration: duration, bytes: bytes,
