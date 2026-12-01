@@ -57,9 +57,9 @@ struct RecordingGroupTests {
     }
 
     @Test func mergeClampsNegativeAudioPrimingToVideoStart() {
-        let video = CMTimeRange(start: .zero, duration: CMTime(seconds: 143, preferredTimescale: 600))
-        let audio = CMTimeRange(start: CMTime(seconds: -1.023, preferredTimescale: 600),
-                                duration: CMTime(seconds: 144, preferredTimescale: 600))
+        let video = CMTimeRange(start: .zero, duration: CMTime(seconds: 143, preferredTimescale: 60000))
+        let audio = CMTimeRange(start: CMTime(seconds: -1.023, preferredTimescale: 60000),
+                                duration: CMTime(seconds: 145, preferredTimescale: 60000))
         let insertion = RecordingLibrary.audioInsertion(video: video, audio: audio)
         #expect(insertion.offset.seconds == 0)
         #expect(insertion.range.start.seconds == 0)
@@ -67,9 +67,9 @@ struct RecordingGroupTests {
     }
 
     @Test func mergeKeepsPositiveAudioOffset() {
-        let video = CMTimeRange(start: .zero, duration: CMTime(seconds: 143, preferredTimescale: 600))
-        let audio = CMTimeRange(start: CMTime(seconds: 0.044, preferredTimescale: 600),
-                                duration: CMTime(seconds: 142, preferredTimescale: 600))
+        let video = CMTimeRange(start: .zero, duration: CMTime(seconds: 143, preferredTimescale: 60000))
+        let audio = CMTimeRange(start: CMTime(seconds: 0.044, preferredTimescale: 60000),
+                                duration: CMTime(seconds: 142, preferredTimescale: 60000))
         let insertion = RecordingLibrary.audioInsertion(video: video, audio: audio)
         #expect(abs(insertion.offset.seconds - 0.044) < 0.0001)
         #expect(abs(insertion.range.start.seconds - 0.044) < 0.0001)
