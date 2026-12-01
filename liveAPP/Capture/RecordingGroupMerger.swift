@@ -105,7 +105,7 @@ extension RecordingLibrary {
                     // timeRange.start；直接使用會把第二段音訊插到上一段尾巴之前，
                     // 形成接縫重疊或倒退。以影片起點裁掉前置音訊，永遠不插入
                     // 上一個片段的時間範圍。
-                    let insertion = audioInsertion(video: segmentRange, audio: audioRange)
+                    let insertion = Self.audioInsertion(video: segmentRange, audio: audioRange)
                     sendlog(message: "[RecordingMerge] segment=\(item.segmentNumber ?? 0) videoStart=\(videoStart.seconds) videoDuration=\(videoDuration.seconds) audioStart=\(audioRange.start.seconds) audioDuration=\(audioRange.duration.seconds) insertOffset=\(insertion.offset.seconds)")
                     if insertion.range.duration > .zero {
                         try audio.insertTimeRange(insertion.range, of: sound, at: cursor + insertion.offset)
