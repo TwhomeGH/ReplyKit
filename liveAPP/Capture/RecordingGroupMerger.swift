@@ -6,7 +6,7 @@ extension RecordingLibrary {
     /// 合併時把音軌裁到本段影片範圍，並回傳相對影片起點的插入偏移。
     /// 負的 `audio.start`（AAC priming／edit list）不能保留，否則第二段音訊
     /// 會被插到上一段尾巴之前，形成接縫重疊或倒退。
-    static func audioInsertion(video: CMTimeRange, audio: CMTimeRange) -> (range: CMTimeRange, offset: CMTime) {
+    nonisolated static func audioInsertion(video: CMTimeRange, audio: CMTimeRange) -> (range: CMTimeRange, offset: CMTime) {
         let start = max(video.start, audio.start)
         let end = min(video.start + video.duration, audio.start + audio.duration)
         guard end > start else { return (.zero, .zero) }
