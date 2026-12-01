@@ -15,6 +15,8 @@
 - 另外，`tailGap < -2s` 只有在寫入端有 video drop 時才標成 `qualityIssue`；靜態畫面／來源 idle 造成的尾端差只記 `tailGapKind=noWriterDrops`，不再阻止整場合併。
 - `RecordingGroup.canMerge` 與 `RecordingGroupMerger` 都拒絕含 `qualityIssue` 的群組；避免把已知凍結缺口包成正常合併成品。
 - UI：合併期間禁用原片段播放，開始合併前關閉播放器；避免 AVAssetExportSession 讀取原始片段時 AVPlayer 同時解碼造成卡住。
+- 後續實測發現合併檔音訊接縫有斷續：`ffprobe` 預設在 600s 看到 raw PTS 倒退（600.014 → 598.991），但 `-ignore_editlist 1` 後封包連續且數量等於兩段之和，確認是第二段音訊的 AAC priming／edit list 負起點被直接插入。
+- 修正 `RecordingGroupMerger`：音訊範圍先裁到本段影片起點，負的 `audio.start` 不再保留；插入偏移夾在 `>= 0`，並記錄 `[RecordingMerge] ... audioStart=... insertOffset=...` 供下次驗證。新增 `RecordingGroupTests` 的負 priming／正偏移案例。舊的合併檔（例如 `66A769FF-...`）不會自動修復，需用新版本重新合併。
 
 ## 2026.11.29 AV Lag：編碼壓力與取樣時間（GMT+8）
 

@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import Testing
 @testable import liveAPP
@@ -53,5 +54,25 @@ struct RecordingGroupTests {
         #expect(groups.first?.items.count == 2)
         #expect(groups.first?.bytes == 100)
         #expect(groups.first?.duration == 60)
+    }
+
+    @Test func mergeClampsNegativeAudioPrimingToVideoStart() {
+        let video = CMTimeRange(start: .zero, duration: CMTime(seconds: 143, preferredTimescale: 600))
+        let audio = CMTimeRange(start: CMTime(seconds: -1.023, preferredTimescale: 600),
+                                duration: CMTime(seconds: 144, preferredTimescale: 600))
+        let insertion = RecordingLibrary.audioInsertion(video: video, audio: audio)
+        #expect(insertion.offset.seconds == 0)
+        #expect(insertion.range.start.seconds == 0)
+        #expect(abs(insertion.range.duration.seconds - 143) < 0.001)
+    }
+
+    @Test func mergeKeepsPositiveAudioOffset() {
+        let video = CMTimeRange(start: .zero, duration: CMTime(seconds: 143, preferredTimescale: 600))
+        let audio = CMTimeRange(start: CMTime(seconds: 0.044, preferredTimescale: 600),
+                                duration: CMTime(seconds: 142, preferredTimescale: 600))
+        let insertion = RecordingLibrary.audioInsertion(video: video, audio: audio)
+        #expect(abs(insertion.offset.seconds - 0.044) < 0.0001)
+        #expect(abs(insertion.range.start.seconds - 0.044) < 0.0001)
+        #expect(abs(insertion.range.duration.seconds - 142) < 0.001)
     }
 }

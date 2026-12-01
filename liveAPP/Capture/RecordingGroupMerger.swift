@@ -3,6 +3,16 @@ import Foundation
 @preconcurrency import AVFoundation
 
 extension RecordingLibrary {
+    /// 合併時把音軌裁到本段影片範圍，並回傳相對影片起點的插入偏移。
+    /// 負的 `audio.start`（AAC priming／edit list）不能保留，否則第二段音訊
+    /// 會被插到上一段尾巴之前，形成接縫重疊或倒退。
+    static func audioInsertion(video: CMTimeRange, audio: CMTimeRange) -> (range: CMTimeRange, offset: CMTime) {
+        let start = max(video.start, audio.start)
+        let end = min(video.start + video.duration, audio.start + audio.duration)
+        guard end > start else { return (.zero, .zero) }
+        return (CMTimeRange(start: start, duration: end - start), max(.zero, start - video.start))
+    }
+
     /// 依序號合併完成片段，保留各音軌在片段內的時間偏移與所有來源檔案。
     /// - Parameter group: 原始片段共用的群組 ID。
     /// - Returns: 已驗證的新錄影 ID。
@@ -91,8 +101,15 @@ extension RecordingLibrary {
                 let audioRange = CMTimeRangeGetIntersection(
                     try await sound.load(.timeRange), otherRange: segmentRange)
                 if audioRange.duration > .zero {
-                    let offset = audioRange.start - videoStart
-                    try audio.insertTimeRange(audioRange, of: sound, at: cursor + offset)
+                    // 片段音軌可能因 AAC priming／edit list 而回報負的
+                    // timeRange.start；直接使用會把第二段音訊插到上一段尾巴之前，
+                    // 形成接縫重疊或倒退。以影片起點裁掉前置音訊，永遠不插入
+                    // 上一個片段的時間範圍。
+                    let insertion = audioInsertion(video: segmentRange, audio: audioRange)
+                    sendlog(message: "[RecordingMerge] segment=\(item.segmentNumber ?? 0) videoStart=\(videoStart.seconds) videoDuration=\(videoDuration.seconds) audioStart=\(audioRange.start.seconds) audioDuration=\(audioRange.duration.seconds) insertOffset=\(insertion.offset.seconds)")
+                    if insertion.range.duration > .zero {
+                        try audio.insertTimeRange(insertion.range, of: sound, at: cursor + insertion.offset)
+                    }
                 }
             }
             cursor = cursor + videoDuration
