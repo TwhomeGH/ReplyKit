@@ -116,7 +116,18 @@ final class ScreenAudioProbe: MediaMixerOutput, @unchecked Sendable {
     func summary() -> String {
         lock.lock(); defer { lock.unlock() }
         let sources = timelines.keys.sorted().map { "track\($0){\(timelines[$0]!.summary)}" }.joined(separator: " ")
-        return "delivered=\(mixedBuffers) format=\(mixedFormat) audioTimeline{\(sources) mixed{\(mixedTimeline.summary)}}"
+        let interTrack: String
+        if let app = timelines[0], let mic = timelines[1],
+           let appFirst = app.firstPresentationTime, let micFirst = mic.firstPresentationTime {
+            let firstDelta = micFirst - appFirst
+            let contentDelta = mic.contentDuration - app.contentDuration
+            let endDelta = (mic.lastEndPresentationTime ?? 0) - (app.lastEndPresentationTime ?? 0)
+            interTrack = String(format: "interTrack{firstPTSDelta=%.6f contentDelta=%.6f lastEndDelta=%.6f}",
+                                firstDelta, contentDelta, endDelta)
+        } else {
+            interTrack = "interTrack{insufficientTracks}"
+        }
+        return "delivered=\(mixedBuffers) format=\(mixedFormat) audioTimeline{\(sources) mixed{\(mixedTimeline.summary)}} \(interTrack)"
     }
 }
 #endif

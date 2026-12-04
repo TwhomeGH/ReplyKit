@@ -6,6 +6,8 @@
 - 新增 `MainThreadWatchdog`：主執行緒每秒心跳，延遲 ≥2 秒且 ≤30 秒時記 `[MainThread] event=stall gap=... app=...`；超過 30 秒視為背景暫停，不誤報。
 - `RecordingSegmentTiming` 的 `append` 摘要增加 `over50ms`／`over100ms`／`over500ms`，可區分「單次最大值」與「持續卡頓頻率」。
 - 這些只增加觀測，不改擷取、編碼、錄影或 Socket 行為；用來分辨 socket 正常、media engine／磁碟飽和與熱降頻。
+- `ScreenAudioProbe` 新增 `interTrack{firstPTSDelta,contentDelta,lastEndDelta}`：正值 `firstPTSDelta` 表示 mic 起點比 app 晚，直接量測兩軌基準差；`[CaptureAudioSettings]` 同時記錄 `mainTrack`／`outputFormatTrack`／`aec`／`aecReference`。
+- 2026-12-04 14:17 樣本：app 與 mic 的 firstPTS 差為 **111.945ms**，`alignDrop/Insert/Fire` 都是 0；ScreenCaptureKit 路徑的 `aec=false`，這是 app／mic 基準差與回音要進一步處理的起點，不是 socket 問題。
 - 驗證：Swift parse 通過；Apple CI 與實機待驗證。
 
 ## 2026.11.29 HaishinKit pin 更新：IDR 重複請求修正（GMT+8）

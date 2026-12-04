@@ -23,4 +23,13 @@ struct AudioTimelineObservationTests {
         #expect(value.summary.contains("firstPTS=unknown"))
         #expect(value.summary.contains("invalid=1"))
     }
+
+    @Test func exposesInterTrackBaselineValues() {
+        var value = AudioTimelineObservation()
+        value.record(pts: 10, frames: 480, rate: 48000, signature: "48k")
+        value.record(pts: 10.01, frames: 480, rate: 48000, signature: "48k")
+        #expect(value.firstPresentationTime == 10)
+        #expect(abs((value.lastEndPresentationTime ?? 0) - 10.02) < 0.000001)
+        #expect(abs(value.contentDuration - 0.02) < 0.000001)
+    }
 }

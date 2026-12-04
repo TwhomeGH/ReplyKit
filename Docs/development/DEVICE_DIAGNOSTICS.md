@@ -77,6 +77,20 @@ over50ms / over100ms / over500ms
 
 `maxMs` 只能看到一次最長卡頓；`over100ms`／`over500ms` 才能看出卡頓是否持續。`append` 變慢但 `poolExhausted=0` 時，應先查 writer／磁碟／media engine，而不是 capture pool。
 
+## App 與 mic 基準差
+
+`[CaptureAudioPipeline]` 的 `interTrack` 直接比較 track 0（app）與 track 1（mic）：
+
+```text
+interTrack{firstPTSDelta=0.111945 contentDelta=-0.110000 lastEndDelta=-0.001944}
+```
+
+- `firstPTSDelta = mic.firstPTS - app.firstPTS`；正值代表 mic 起點較晚。
+- `contentDelta = mic.contentSeconds - app.contentSeconds`；不是口型偏移。
+- `lastEndDelta` 是兩軌最後結束 PTS 差。
+- 若 `firstPTSDelta` 明顯大於 0，但 `alignDrop/Insert/Fire` 都是 0，代表兩軌仍各自沿用自己的基準，不能當成已對齊。
+- `[CaptureAudioSettings]` 一併記錄 `mainTrack`、`outputFormatTrack`、`aec`、`aecReference`；`aec=false` 時不要期待物理回音被消除。
+
 ## 驗收
 
 - 兩種來源分別推流，確認同一組卡片收到新 session 的速率。

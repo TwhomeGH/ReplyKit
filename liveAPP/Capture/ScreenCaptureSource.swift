@@ -560,6 +560,7 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         var mixing = CaptureMediaPipeline.audioSettings(from: await pipeline.mixer.audioMixerSettings, microphone: filter.isMicrophoneEnabled)
         mixing.tracks[0]?.volume = Self.volume(defaults, key: "appVolume")
         mixing.tracks[1]?.volume = Self.volume(defaults, key: "micVolume")
+        sendlog(message: "[CaptureAudioSettings] appVolume=\(mixing.tracks[0]?.volume ?? 0) micVolume=\(mixing.tracks[1]?.volume ?? 0) mainTrack=\(mixing.mainTrack) outputFormatTrack=\(mixing.outputFormatTrack) aec=\(mixing.isEchoCancellationEnabled) aecReference=\(mixing.echoCancellationReferenceTrack)")
         await pipeline.mixer.setAudioMixerSettings(mixing)
         var videoMixing = await pipeline.mixer.videoMixerSettings
         videoMixing.mode = .passthrough

@@ -33,6 +33,10 @@ struct AudioTimelineObservation {
     }
 
     /// 快照皆為目前格式世代；invalid 為此觀測器生命週期累計。
+    var firstPresentationTime: Double? { firstPTS }
+    var lastEndPresentationTime: Double? { lastEnd }
+    var contentDuration: Double { contentSeconds }
+
     var summary: String {
         func number(_ value: Double?) -> String { value.map { String(format: "%.6f", $0) } ?? "unknown" }
         let span = firstPTS.flatMap { first in lastEnd.map { $0 - first } }
