@@ -1281,9 +1281,10 @@ struct liveAPPApp: App {
         // 註冊 BGTaskScheduler 處理常式
         BackgroundTaskManager.shared.registerTasks()
 
-        // 週期把記憶體明細寫入日誌，供追查 footprint 成長來源
+        // 週期把記憶體明細與系統壓力寫入日誌，供追查 footprint 成長來源
         MemorySampler.shared.start()
         MemorySampler.shared.checkpoint("app.start")
+        MainThreadWatchdog.shared.start()
 
         // 預先初始化 BroadcastButton 的 RPSystemBroadcastPickerView，避免首次使用時指向錯誤
         let bundleID = (Bundle.main.bundleIdentifier ?? "nuclear.liveAPP") + ".ReplyKIT"
@@ -1381,6 +1382,12 @@ AVCaptureDevice.requestAccess(for: .audio) { granted in
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
                     logAppEnvironment("protectedDataAvailable")
+                }
+                .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
+                    sendlog(message: "[SystemPressure] event=thermalStateChange \(SystemPressureDiagnostics.summary())")
+                }
+                .onReceive(NotificationCenter.default.publisher(for: Notification.Name.NSProcessInfoPowerStateDidChange)) { _ in
+                    sendlog(message: "[SystemPressure] event=lowPowerModeChange \(SystemPressureDiagnostics.summary())")
                 }
                 #endif
                 .onChange(of: scenePhase) { phase in

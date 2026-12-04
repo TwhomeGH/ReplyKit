@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.04 系統壓力與主執行緒診斷（GMT+8）
+
+- 新增 `SystemPressureDiagnostics`：`[IdleResources]` 會帶 `thermal=nominal|fair|serious|critical`、`lowPower=true|false`、系統 1/5/15 分鐘 load average；熱狀態或低耗電模式變更時另記 `[SystemPressure] event=...`。
+- 新增 `MainThreadWatchdog`：主執行緒每秒心跳，延遲 ≥2 秒且 ≤30 秒時記 `[MainThread] event=stall gap=... app=...`；超過 30 秒視為背景暫停，不誤報。
+- `RecordingSegmentTiming` 的 `append` 摘要增加 `over50ms`／`over100ms`／`over500ms`，可區分「單次最大值」與「持續卡頓頻率」。
+- 這些只增加觀測，不改擷取、編碼、錄影或 Socket 行為；用來分辨 socket 正常、media engine／磁碟飽和與熱降頻。
+- 驗證：Swift parse 通過；Apple CI 與實機待驗證。
+
 ## 2026.11.29 HaishinKit pin 更新：IDR 重複請求修正（GMT+8）
 
 - ReplyKit 的兩份 `Package.resolved` 從 `ff407f56` 更新到 `47f7abdf`；`b0a63e37` 只包含 `013b651d` 的重複請求修正，實測仍有每邊界 2 顆 IDR，`47f7abdf` 再把週期性手動請求改成 VT fallback。

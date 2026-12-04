@@ -53,6 +53,7 @@ final class MemorySampler {
         let m = DeviceInfo.memoryBreakdown
         let url = URLCache.shared
         let logBuffer = LogBuffer.shared.stats
+        let pressure = SystemPressureDiagnostics.summary()
         #if os(iOS)
         var mallocStats = malloc_statistics_t()
         malloc_zone_statistics(malloc_default_zone(), &mallocStats)
@@ -89,7 +90,7 @@ final class MemorySampler {
             let comparison = IdleMemoryComparison.shared.observe(
                 footprint: m.footprintMB, captureBusy: capture.isBusy,
                 replayLive: !LPConfig.shared.StreamEnded, reason: reason)
-            sendlog(message: "[IdleResources] reason=\(reason) \(comparison) uptime=\(Int(ProcessInfo.processInfo.systemUptime)) app=\(appState) footprintMB=\(String(format: "%.1f", m.footprintMB)) caches{logUI=\(logUI?.count ?? 0)/\((logUI?.bytes ?? 0) / 1024)KB avLag=\(avLag.count)/\(avLag.bytes / 1024)KB streamHistory=\(streamHistory)} \(capture.resourceDiagnosticSummary) \(pip) \(tts) replayKitStatusIsLive=\(!LPConfig.shared.StreamEnded) statusIsNotProcessProof=true")
+            sendlog(message: "[IdleResources] reason=\(reason) \(comparison) uptime=\(Int(ProcessInfo.processInfo.systemUptime)) \(pressure) app=\(appState) footprintMB=\(String(format: "%.1f", m.footprintMB)) caches{logUI=\(logUI?.count ?? 0)/\((logUI?.bytes ?? 0) / 1024)KB avLag=\(avLag.count)/\(avLag.bytes / 1024)KB streamHistory=\(streamHistory)} \(capture.resourceDiagnosticSummary) \(pip) \(tts) replayKitStatusIsLive=\(!LPConfig.shared.StreamEnded) statusIsNotProcessProof=true")
         }
         #endif
     }

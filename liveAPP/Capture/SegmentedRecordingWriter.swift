@@ -185,6 +185,9 @@ actor RecordingSegmentWriter {
     private var appendCount = 0
     private var appendTotalMilliseconds = 0.0
     private var appendMaxMilliseconds = 0.0
+    private var appendOver50Milliseconds = 0
+    private var appendOver100Milliseconds = 0
+    private var appendOver500Milliseconds = 0
 
     /// 記錄一次 readiness 等待；低於 0.5ms 不視為等待。
     private func noteReadinessWait(start: Double, video: Bool) {
@@ -205,12 +208,15 @@ actor RecordingSegmentWriter {
         appendCount += 1
         appendTotalMilliseconds += milliseconds
         appendMaxMilliseconds = max(appendMaxMilliseconds, milliseconds)
+        if milliseconds >= 50 { appendOver50Milliseconds += 1 }
+        if milliseconds >= 100 { appendOver100Milliseconds += 1 }
+        if milliseconds >= 500 { appendOver500Milliseconds += 1 }
     }
 
     /// 錄製 writer readiness 與 append 耗時摘要。
     private var readinessText: String {
         let mean = appendCount > 0 ? appendTotalMilliseconds / Double(appendCount) : 0
-        return "readiness{videoWaits=\(readinessVideoWaits) videoMaxMs=\(String(format: "%.1f", readinessVideoMaxMilliseconds)) audioWaits=\(readinessAudioWaits) audioMaxMs=\(String(format: "%.1f", readinessAudioMaxMilliseconds))} append{count=\(appendCount) meanMs=\(String(format: "%.1f", mean)) maxMs=\(String(format: "%.1f", appendMaxMilliseconds))}"
+        return "readiness{videoWaits=\(readinessVideoWaits) videoMaxMs=\(String(format: "%.1f", readinessVideoMaxMilliseconds)) audioWaits=\(readinessAudioWaits) audioMaxMs=\(String(format: "%.1f", readinessAudioMaxMilliseconds))} append{count=\(appendCount) meanMs=\(String(format: "%.1f", mean)) maxMs=\(String(format: "%.1f", appendMaxMilliseconds)) over50ms=\(appendOver50Milliseconds) over100ms=\(appendOver100Milliseconds) over500ms=\(appendOver500Milliseconds)}"
     }
 
     /// 累加寫入端丟棄原因，避免混淆音訊與視訊。

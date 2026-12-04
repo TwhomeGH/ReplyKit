@@ -56,6 +56,27 @@ session 為 RTMPStream 實例，generation 為發布工作世代。重連、停�
 
 報告列表摘要與詳細頁預設自動換算容量；詳細頁可以切回原始單位。十進位 KB／MB／GB／TB 以 1,000 為進位，原報告的 KiB／MiB／GiB／TiB 先按 1,024 換算。時間、次數、未知單位維持原文，分享 JSON 不變。
 
+## 系統壓力與主執行緒
+
+`[IdleResources]` 週期摘要包含：
+
+| 欄位 | 意義 |
+| --- | --- |
+| `thermal` | `ProcessInfo.thermalState`；`serious`／`critical` 代表熱降頻風險 |
+| `lowPower` | 低耗電模式；會影響背景工作與 GPU 排程 |
+| `load` | 系統 1/5/15 分鐘 load average，不是 CPU 百分比 |
+| `avail` | 距 jetsam 上限的可用記憶體 |
+
+`MainThreadWatchdog` 每秒在主執行緒打一次心跳；若下一次 tick 延遲 ≥2 秒且 ≤30 秒，記 `[MainThread] event=stall gap=... app=...`。超過 30 秒可能是 App 背景暫停，不視為 stall。
+
+`RecordingSegmentTiming` 的 `append` 另外提供：
+
+```text
+over50ms / over100ms / over500ms
+```
+
+`maxMs` 只能看到一次最長卡頓；`over100ms`／`over500ms` 才能看出卡頓是否持續。`append` 變慢但 `poolExhausted=0` 時，應先查 writer／磁碟／media engine，而不是 capture pool。
+
 ## 驗收
 
 - 兩種來源分別推流，確認同一組卡片收到新 session 的速率。
