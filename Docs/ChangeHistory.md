@@ -330,6 +330,12 @@
 - `[PiPImageCache]` 最多每五分鐘摘要等待／下載數、命中、拒絕、過期結果與耗時；`[PiPAdPerformance]` 最多每分鐘彙整已結束事件的首繪等待、轉場幀間隔及排程延遲。首繪是完成繪圖前的觀測，不代表系統已呈現。
 - 新增動畫邊界及縮圖／清除後重載測試；Apple SDK 編譯、圖片洪峰／取消競爭測試與實機動畫驗收仍待 CI／裝置確認，未宣稱已消除卡頓。
 
+## 2026.11.15 CI 測試 host bootstrap 修正
+
+- `build-for-testing` 改用實際選到的 simulator ID，不再用 `generic/platform=iOS Simulator`，避免 build products 與 test destination 不相容。
+- `test-without-building` 明確指定 `liveAPP*.xctestrun`，並在執行前檢查 `liveAPPTests.xctest` 是否存在；找不到時直接報錯，不再讓 Xcode 啟動 App 後卡在 bootstrap。
+- artifact 只上傳 `tests.log`、`build.log`、`summary.md`、`*.xcresult` 與 JSON，不上傳 `DerivedData`；原本 530 MB 的 artifact 主要來自 DerivedData。
+
 ## 2026.11.15 CI 先編譯再啟動模擬器
 
 - `unit-tests.yml` 把 Python／selector 檢查移到最前面，不再等 simulator boot 後才執行。

@@ -100,6 +100,8 @@ jobs:
       # 真正的編譯錯誤要在 boot 之前出現；generic destination 不需要啟動模擬器。
       - name: Build for testing (no simulator boot)
         timeout-minutes: 15
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.id }}
         run: |
           set -o pipefail
           mkdir -p TestResults
@@ -108,7 +110,7 @@ jobs:
             build-for-testing \
             -project liveAPP.xcodeproj -scheme liveAPP \
             -configuration Debug \
-            -destination "generic/platform=iOS Simulator" \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -derivedDataPath "$PWD/TestResults/DerivedData" \
             -only-testing:liveAPPTests \
             -parallel-testing-enabled NO \
@@ -182,18 +184,28 @@ jobs:
           SIMULATOR_ID: ${{ steps.boot.outputs.id }}
         run: |
           set -o pipefail
+
+          TEST_BUNDLE="$PWD/TestResults/DerivedData/Build/Products/Debug-iphonesimulator/liveAPP.app/PlugIns/liveAPPTests.xctest"
+          if [ ! -d "$TEST_BUNDLE" ]; then
+            echo "::error::找不到 liveAPPTests.xctest，build-for-testing 沒有產出測試 bundle"
+            exit 1
+          fi
+
+          XCTESTRUN=$(find "$PWD/TestResults/DerivedData/Build/Products" -name 'liveAPP*.xctestrun' -print -quit)
+          if [ -z "$XCTESTRUN" ]; then
+            echo "::error::找不到 liveAPP*.xctestrun，無法執行 test-without-building"
+            find "$PWD/TestResults/DerivedData/Build/Products" -maxdepth 2 -type f | sort
+            exit 1
+          fi
+          echo "Using xctestrun: $XCTESTRUN"
+
           xcodebuild -skipPackagePluginValidation -skipMacroValidation \
-            -clonedSourcePackagesDirPath "$BUILD_INFO_PACKAGES_DIR" \
             test-without-building \
-            -project liveAPP.xcodeproj -scheme liveAPP \
-            -configuration Debug \
+            -xctestrun "$XCTESTRUN" \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -destination-timeout 120 \
-            -derivedDataPath "$PWD/TestResults/DerivedData" \
             -only-testing:liveAPPTests \
             -parallel-testing-enabled NO \
-            -disableAutomaticPackageResolution \
-            -onlyUsePackageVersionsFromResolvedFile \
             -resultBundlePath TestResults/liveAPPTests.xcresult \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee TestResults/tests.log
 
@@ -215,6 +227,12 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: liveAPP-unit-tests-${{ github.run_id }}-${{ github.run_attempt }}
-          path: TestResults/
+          # 不要上傳 DerivedData（可能數百 MB）；只保留可診斷的 log、result bundle 與摘要。
+          path: |
+            TestResults/tests.log
+            TestResults/build.log
+            TestResults/summary.md
+            TestResults/*.xcresult
+            TestResults/*.json
           if-no-files-found: warn
           retention-days: 14
