@@ -17,9 +17,11 @@ permissions:
   contents: read
 
 # 共用 workflow 的 github.workflow 來自呼叫者；加獨立前綴避免取消發布父工作。
+# cancel-in-progress: false 只讓新 run 取代 pending；執行中的測試會跑完，
+# 不因下一次 push 被中途取消。
 concurrency:
   group: unit-tests-${{ github.workflow }}-${{ github.event.workflow_run.head_branch || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   tests:

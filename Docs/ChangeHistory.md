@@ -330,6 +330,12 @@
 - `[PiPImageCache]` 最多每五分鐘摘要等待／下載數、命中、拒絕、過期結果與耗時；`[PiPAdPerformance]` 最多每分鐘彙整已結束事件的首繪等待、轉場幀間隔及排程延遲。首繪是完成繪圖前的觀測，不代表系統已呈現。
 - 新增動畫邊界及縮圖／清除後重載測試；Apple SDK 編譯、圖片洪峰／取消競爭測試與實機動畫驗收仍待 CI／裝置確認，未宣稱已消除卡頓。
 
+## 2026.11.15 CI 併發策略改為只取代 pending
+
+- `unit-tests.yml` 的 `concurrency.cancel-in-progress` 由 `true` 改為 `false`。
+- 依 GitHub Actions 預設行為，同一 group 只保留一個 running 與一個 pending；新 run 會取代舊 pending，但不會取消已開始的測試。
+- 避免 push 或手動取消造成執行中的 iOS 測試反覆中斷；需要停止時應讓目前 run 完成或明確取消單一 run。
+
 ## 2026.11.15 CI 模擬器狀態損壞修正
 
 - 由 `liveAPPTests.xcresult` 確認：test bundle 已載入、test runner 已就緒，之後 simulator 內的 `swcd` 以 `XPC_EXIT_REASON_SIGTERM_TIMEOUT` 被 SIGKILL，整台裝置 shutdown，`testmanagerd` 連線中斷，App 才收到 SIGTERM。
