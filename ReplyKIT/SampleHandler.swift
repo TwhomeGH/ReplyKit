@@ -112,7 +112,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
 
 
-    private var needVideoConfiguration = false
+    var needVideoConfiguration = false
     private var needsReplayKitDimensionReport = false
     private let videoConfigurationGate = ReplayVideoConfigurationGate()
     private var needAudioConfiguration = false
@@ -130,7 +130,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     private let audioHealth = AudioHealthMonitor()
     private let audioFormatLogger = AudioFormatLogger()
     private var rtmpConnection :RTMPConnection?
-    private var rtmpStream : RTMPStream!
+    var rtmpStream : RTMPStream!
 
 
     private var lastConfiguredSize: CGSize? = nil
@@ -146,7 +146,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     /// 串行讀取並一次套用兩軌設定；通知只標記需重新同步。
     private let volumeSyncLock = NSLock()
     private var storedVolumeSync: ReplayVolumeSynchronizer?
-    private var volumeSync: ReplayVolumeSynchronizer {
+    var volumeSync: ReplayVolumeSynchronizer {
         volumeSyncLock.lock()
         defer { volumeSyncLock.unlock() }
         if let storedVolumeSync { return storedVolumeSync }
@@ -237,7 +237,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         return (adWidth, adHeight, outWidth, outHeight)
     }
 
-    private func applyVideoDimensions(trigger: String) async {
+    func applyVideoDimensions(trigger: String) async {
         guard let dims = await reloadVideoDimensions(trigger: trigger) else {
             sendlog(message: "\(trigger) 跳過: socket 尺寸未完整回傳")
             return
@@ -283,7 +283,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     /// App Group 是正常安裝的單一來源；只有沒有 App Group（側載）才向
     /// Socket 要單一 key，避免每個 debug toggle 都多一次網路 round-trip。
-    private func resolveBool(_ key: String, fallback: Bool) async -> Bool {
+    func resolveBool(_ key: String, fallback: Bool) async -> Bool {
         if let defaults = SharedDefaults.group,
            defaults.object(forKey: key) != nil {
             return defaults.bool(forKey: key)
@@ -295,7 +295,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         return fallback
     }
 
-    private func resolveInt(_ key: String, fallback: Int) async -> Int {
+    func resolveInt(_ key: String, fallback: Int) async -> Int {
         if let defaults = SharedDefaults.group,
            defaults.object(forKey: key) != nil {
             return defaults.integer(forKey: key)
@@ -308,7 +308,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     }
 
     /// 套用單一版本化快照；舊的逐 key 事件仍保留給側載與外部相容呼叫。
-    private func applyRuntimeDebugConfig(_ config: RuntimeDebugConfig) async {
+    func applyRuntimeDebugConfig(_ config: RuntimeDebugConfig) async {
         guard config.version >= lastRuntimeDebugConfigVersion else { return }
         lastRuntimeDebugConfigVersion = config.version
         videoProcessor?.setRotatorDebug(config.rotateDebug)
@@ -340,351 +340,10 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     // MARK: 統一處理事件
     func handleEvent(eventName: String) {
-        switch eventName {
-
-        case "micVolumeChanged", "appVolumeChanged", "micAdd", "appAdd":
-            Task { await volumeSync.requestRefresh() }
-
-        case RuntimeDebugConfig.notificationName:
-            Task {
-                guard let config = RuntimeDebugConfig.load(from: SharedDefaults.group) else { return }
-                await applyRuntimeDebugConfig(config)
-            }
-
-        case "SocketRetry":
-            sendlog(message: "收到 SocketRetry，觸發連線")
-            SocketClient.shared.connect()
-
-            break
-
-
-
-        case "DebugRotate":
-            Task {
-                let enabled = await resolveBool("EnableRotatelog", fallback: false)
-                videoProcessor?.setRotatorDebug(enabled)
-                sendlog(message: "[旋轉日誌變化] VideoRotate \(enabled)")
-            }
-
-        case "DebugTime":
-            Task {
-                let enabled = await resolveBool("EnableTimeDebug", fallback: false)
-                videoProcessor?.setRotatorTsDebug(enabled)
-                sendlog(message: "[旋轉日誌時間軸檢查] VideoTime \(enabled)")
-            }
-
-        case "DebugPipeline":
-            Task {
-                let enabled = await resolveBool("EnablePipelineLog", fallback: false)
-                RPConfig.shared.enablePipelineLog = enabled
-                sendlog(message: "[管線調試日誌] enablePipelineLog \(enabled)")
-            }
-
-
-
-        case "RotateOriginal":
-            Task {
-                let enabled = await resolveBool("RotateOriginal", fallback: false)
-                RPConfig.shared.updateState(RotateOriginal: enabled)
-                sendlog(message: "[RotateOriginal 變換] \(enabled)")
-            }
-
-
-
-        case "VideoReconfig":
-            sendlog(message: "[VideoReconfig] 重置視訊設定")
-            needVideoConfiguration = true
-            break
-
-
-
-        case "Rotate":
-            Task {
-                let rotation = await resolveInt("Rotate", fallback: 90)
-                RPConfig.shared.updateState(Rotate: rotation)
-                let geometry = resolvedStreamGeometry()
-                var videoSettings = await rtmpStream.videoSettings
-                videoSettings.videoSize = geometry.encoderSize
-                await mediaMixer.setVideoOrientation(
-                    geometry.orientation == .portrait ? .portrait : .landscapeRight)
-
-                sendlog(message: "RVideoSET encoder=\(Int(geometry.encoderSize.width))x\(Int(geometry.encoderSize.height)) capture=\(Int(geometry.captureBufferSize.width))x\(Int(geometry.captureBufferSize.height))")
-                sendlog(message: "[Rotate變換] \(rotation)")
-
-                try? await rtmpStream.setVideoSettings(videoSettings)
-                await rtmpStream.restartVideoEncoding(reason: "video Rotate settings updated")
-            }
-
-
-        case "SocketLog":
-            Task {
-                let enabled = await resolveBool("EnableSocketlog", fallback: false)
-                RPConfig.shared.enableSocketLog = enabled
-                sendlog(message: "[Socket日誌開關] \(enabled)")
-            }
-
-
-        case "ChangeBit":
-
-            _ = Task {
-
-                var Rlog=SharedDefaults.group?.bool(forKey: "ChangeBit") ?? false
-
-                if RPConfig.shared.enableSocketLog {
-                    if let raw = try await SocketClient.shared.requestSet(for: "ChangeBit", type: "Bool") {
-
-                        if let av = raw as? Bool {
-                            let oldV = Rlog
-                            Rlog = av
-
-                            logger.debug("ChangeBit \(av)")
-                            sendlog(message: "Socket原始ChangeBit數據包:\(av) -> \(oldV)")
-                        } else {
-                            logger.error("ChangeBit 型別錯誤: \(type(of: raw))")
-                        }
-
-                    }
-                }
-
-                sendlog(message:"[網路]碼率控制: \(Rlog)")
-
-
-            }
-
-            break
-
-        case "bitRateChange":
-
-            _ = Task {
-
-                var newBitRate = SharedDefaults.group?.integer(forKey: "bitRate") ?? 6_000_000
-
-                if RPConfig.shared.enableSocketLog {
-                    if let raw = try await SocketClient.shared.requestSet(for: "bitRate", type: "Int") {
-                        if let av = raw as? Int {
-                            let oldV = newBitRate
-                            newBitRate = av
-                            logger.debug("bitRateChange \(av)")
-                            sendlog(message: "Socket原始bitRate數據包:\(av) -> \(oldV)")
-                        } else {
-                            logger.error("bitRateChange 型別錯誤: \(type(of: raw))")
-                        }
-                    }
-                }
-
-                guard newBitRate > 0 else { return }
-                RPConfig.shared.state.BitRate = newBitRate
-
-                var settings = await rtmpStream.videoSettings
-                settings.bitRate = newBitRate
-
-                try? await rtmpStream.setVideoSettings(settings)
-
-                sendlog(message: "bitRateChange: 更新 bitrate=\(newBitRate/1000)kbps")
-            }
-
-            break
-
-
-
-
-
-        case "logURL":
-
-            _ = Task {
-
-                var logM=SharedDefaults.group?.string(
-                    forKey: "logURL"
-                ) ?? "http://192.168.0.242/post"
-
-                if RPConfig.shared.enableSocketLog {
-                    if let raw = try await SocketClient.shared.requestSet(for: "logURL", type: "String") {
-
-                        if let av = raw as? String {
-                            let oldV = logM
-                            logM = av
-
-                            logger.debug("logURL \(av)")
-                            sendlog(message: "Socket原始logURL數據包:\(av) -> \(oldV)")
-                        } else {
-                            logger.error("logURL 型別錯誤: \(type(of: raw))")
-                        }
-
-                    }
-                }
-
-                RPConfig.shared.logURL = logM
-                sendlog(message: "LOG URL: \(logM)")
-
-            }
-
-            break
-
-
-
-        case "logMode":
-
-            _ = Task {
-
-                var logM=SharedDefaults.group?.integer(forKey: "logMode") ?? 0
-                if RPConfig.shared.enableSocketLog {
-                    if let raw = try await SocketClient.shared.requestSet(for: "logMode", type: "Int") {
-
-                        if let av = raw as? Int {
-                            let oldV = logM
-                            logM = av
-
-                            logger.debug("logMode \(av)")
-                            sendlog(message: "Socket原始logMode數據包:\(av) -> \(oldV)")
-                        } else {
-                            logger.error("logMode 型別錯誤: \(type(of: raw))")
-                        }
-
-                    }
-                }
-
-                sendlog(message: "LOG Mode \(logM)")
-
-                RPConfig.shared.logMode=logM
-                RPConfig.shared.applyLogMode()
-
-            }
-
-            break
-
-
-
-
-        case "onlogPage":
-            updateLogPageState()
-
-            break
-
-
-
-        case "VideoSet":
-            Task {
-                let mediaSet = await mediaMixer.videoInputFormats
-
-
-                let fps = await mediaMixer.frameRate
-
-                let videoSet = await rtmpStream.videoSettings
-
-                let track = await mediaMixer.videoMixerSettings.mainTrack
-
-                sendlog(message: "FrameRate:\(fps) \nmediaSet:\(mediaSet) \nVTrack:\(track)\nVideoSet:\(videoSet)")
-
-
-
-            }
-
-            break
-
-        case "OutW":
-
-
-            Task {
-                await self.applyVideoDimensions(trigger: "OutW")
-            }
-
-            break
-
-
-
-        case "OutH":
-
-
-            Task {
-                await self.applyVideoDimensions(trigger: "OutH")
-            }
-
-            break
-
-
-
-
-
-        case "Enablelog":
-
-            _ = Task {
-                var Enablelog=SharedDefaults.group?.bool(forKey: "Enablelog") ?? false
-
-                if RPConfig.shared.enableSocketLog {
-                    if let raw = try await SocketClient.shared.requestSet(for: "Enablelog", type: "Bool") {
-
-                        if let av = raw as? Bool {
-                            let oldV = Enablelog
-                            Enablelog = av
-
-                            logger.debug("EnableLog \(av)")
-                            sendlog(message: "Socket原始EnableLog數據包:\(av) -> \(oldV)")
-                        } else {
-                            logger.error("EnableLog 型別錯誤: \(type(of: raw))")
-                        }
-
-                    }
-                }
-
-                sendlog(message: "開關日誌log \(Enablelog)")
-                RPConfig.shared.enableLog=Enablelog
-
-
-            }
-
-
-            break
-
-
-
-
-        case "onAudioPage":
-            let APage: Bool
-            if RPConfig.isSideload {
-                APage = !RPConfig.shared.onAudioPage
-            } else {
-                APage = SharedDefaults.group?.bool(forKey: "onAudioPage") ?? false
-            }
-            RPConfig.shared.onAudioPage = APage
-
-            if audioProcessor != nil && processorsInitialized {
-                audioProcessor?.updatePage(status: APage)
-            }
-
-            break
-
-
-
-
-
-        case "PauseStream":
-            // TODO: 這裡不應該調用系統用函數
-            //self.broadcastPaused()
-            sendlog(message: "你暫停直播畫面！")
-
-            break
-
-        case "ResumeStream":
-            // TODO: 這裡不應該調用系統用函數
-            //self.broadcastResumed()
-            sendlog(message: "你恢復了直播畫面！")
-
-            break
-
-        case OverlayConfigStore.notificationName:
-            let config = OverlayConfigStore.load()
-            OutputOverlayMetalRenderer.shared.reloadConfig()
-            sendlog(message: "Overlay 配置更新 enabled=\(config.enabled) time=\(config.time.enabled) anchor=\(config.time.anchor.rawValue)")
-            break
-
-
-
-        default:
-            break
-        }
+        eventHandler.handle(eventName: eventName)
     }
 
-
+    
 
     // MARK: 初始化
     override init() {
@@ -807,7 +466,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
 
     var isStopping = false
-    private var processorsInitialized = false
+    var processorsInitialized = false
 
     func stopBroadcastWithError(_ message: String) {
 
@@ -1023,7 +682,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     }
 
     /// 與 ScreenCaptureKit 共用的尺寸／旋轉解析；OD 最終、AD 中間，旋轉不改寫 encoder size。
-    private func resolvedStreamGeometry(source: CGSize? = nil) -> CaptureStreamGeometry {
+    func resolvedStreamGeometry(source: CGSize? = nil) -> CaptureStreamGeometry {
         let state = RPConfig.shared.state
         return CaptureStreamGeometry.resolve(
             output: CGSize(width: state.ODWidth, height: state.ODHeight),
@@ -1800,6 +1459,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     /// 只用於 broadcastStarted 的音訊缺口事件去重，與 AHealth 的統計分開。
     private var lastAudioGapSequence: [UInt8: UInt64] = [:]
+    private lazy var eventHandler = BroadcastEventDispatcher(host: self)
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
 
@@ -1948,7 +1608,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         }
     }
 
-    private func updateLogPageState() {
+    func updateLogPageState() {
         if RPConfig.isSideload, RPConfig.shared.enableSocketLog {
             Task {
                 let sharedValue = SharedDefaults.group?.bool(forKey: "onlogPage") ?? false
@@ -1974,6 +1634,8 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         }
     }
 }
+
+extension SampleHandler: BroadcastEventHost {}
 
 private extension VideoScalingMode {
     var haishinKitMode: VideoCodecSettings.ScalingMode {

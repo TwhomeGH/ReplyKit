@@ -330,6 +330,15 @@
 - `[PiPImageCache]` 最多每五分鐘摘要等待／下載數、命中、拒絕、過期結果與耗時；`[PiPAdPerformance]` 最多每分鐘彙整已結束事件的首繪等待、轉場幀間隔及排程延遲。首繪是完成繪圖前的觀測，不代表系統已呈現。
 - 新增動畫邊界及縮圖／清除後重載測試；Apple SDK 編譯、圖片洪峰／取消競爭測試與實機動畫驗收仍待 CI／裝置確認，未宣稱已消除卡頓。
 
+## 2026.11.15 ReplyKit 事件分層
+
+- 新增 `ReplyKIT/BroadcastEventRouter.swift`，把 Darwin notification 的裸字串集中映射成 `BroadcastEvent`；`handleEvent` 不再直接比對字串。
+- 事件名稱解析與處理分離：router 只做 pure mapping，不讀 UserDefaults、不啟動 Task。
+- 新增 `ReplyKIT/BroadcastEventHandlers.swift`：audio、runtime debug、stream configuration、logging、playback、overlay 六個 handler 各自成為獨立協作物件。
+- 新增 `ReplyKIT/BroadcastEventDispatcher.swift`：只負責把 `BroadcastEvent` 分派給六個 handler。
+- `BroadcastEventHost` 只暴露 handler 真正需要的 `rtmpStream`、`mediaMixer`、processor、`resolveBool`／`resolveInt`、幾何等能力；`SampleHandler` 以 extension 符合協議。
+- `SampleHandler` 只保留 ReplayKit 入口、生命週期與 `eventHandler.handle(eventName:)` 委派；檔案由約 1986 行降到 1648 行。
+
 ## 2026.11.15 CI 併發策略改為只取代 pending
 
 - `unit-tests.yml` 的 `concurrency.cancel-in-progress` 由 `true` 改為 `false`。

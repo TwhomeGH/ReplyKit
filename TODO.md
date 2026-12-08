@@ -31,7 +31,8 @@
 - [x] CI 先編譯再 boot：Python／selector 檢查提前，`build-for-testing` 先抓編譯錯誤，再 boot 並用 `test-without-building` 重用 DerivedData。
 - [x] CI 測試 host bootstrap 修正：build 改用實際 simulator ID、test 明確指定 `.xctestrun` 並檢查 `liveAPPTests.xctest`；artifact 不再上傳 DerivedData。
 - [x] CI 模擬器狀態修正：xcresult 顯示 `swcd` 的 `XPC_EXIT_REASON_SIGTERM_TIMEOUT` 造成整台 simulator shutdown；Boot 改為優先建立全新 simulator，建立失敗才退回既有候選。
-- [x] CI 併發策略：`unit-tests.yml` 的 `cancel-in-progress` 改為 `false`，讓新 run 取代 pending，執行中的測試不中斷；尚待實際 CI 驗證。
+- [x] CI 併發策略：`unit-tests.yml` 的 `cancel-in-progress` 改為 `false`，讓新 run 取代 pending，執行中的測試不中斷。
+- [x] ReplyKit 事件分層：新增 `BroadcastEventRouter`、`BroadcastEventDispatcher` 與六個獨立 handler；以 `BroadcastEventHost` 限定依賴邊界；`SampleHandler` 只保留入口與委派。
 - [x] 分段錄影合併去重：同群組已有完成的合併檔時重用，不再產生第二個同內容 MP4；`[RecordingMerge]` 加入 `path=`。
 - [x] 本地錄影群組在已有合併檔時顯示「已合併，原片段保留」；合併檔位於同一群組內，標示「整場合併影片（原片段保留）」並顯示 UUID。
 - [x] 分段片段若影片尾端比音訊少超過 2 秒，標記 `qualityIssue` 並跳過自動合併，避免產出凍結影片；原片段保留。
