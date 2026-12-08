@@ -111,6 +111,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     private var needVideoConfiguration = false
     private var needsReplayKitDimensionReport = false
+    private let videoConfigurationGate = ReplayVideoConfigurationGate()
     private var needAudioConfiguration = false
 
     private var isSessionReady = false
@@ -134,7 +135,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     // AdaptiveVideoBufferManager 已停用（2025.06）
     // setVideoInputBufferCounts 僅為 stored property setter，HaishinKit 的 buffering policy
     // 在 stream 啟動時就已固定，runtime 呼叫無效。初始化時設定一次即可。
-    private var adaptiveBufferManager: AdaptiveVideoBufferManager?
+    // private var adaptiveBufferManager: AdaptiveVideoBufferManager?
 
     /// 串行讀取並一次套用兩軌設定；通知只標記需重新同步。
     private let volumeSyncLock = NSLock()
@@ -927,10 +928,14 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     }
 
     // MARK: 套用所有視訊設定 主要用於初始化或重新配置視訊流
-    func applyAllVideoSettings(width: Int, height: Int, stream: RTMPStream? = nil, setSize: Bool = true) async {
-        guard let target = stream ?? rtmpStream else { return }
+    /// 套用完整編碼設定；回傳成功後才可交付首幀，失敗不沿用預設尺寸。
+    @discardableResult
+    func applyAllVideoSettings(width: Int, height: Int, stream: RTMPStream? = nil, setSize: Bool = true) async -> Bool {
+        guard let target = stream ?? rtmpStream else { return false }
         var videoSettings = await target.videoSettings
 
+        let dimensions = RPConfig.shared.state
+        sendlog(message: "[ReplayVideoConfiguration] stage=requested source=\(width)x\(height) intermediate=\(dimensions.ADWidth)x\(dimensions.ADHeight) output=\(dimensions.ODWidth)x\(dimensions.ODHeight) rotation=\(dimensions.Rotate) socket=\(RPConfig.shared.enableSocketLog)")
         let profilelvl = profileLevelString()
         videoSettings.profileLevel = profilelvl
         let useCAVLC = RPConfig.shared.state.h264useCAVLC
@@ -987,12 +992,16 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
             }
         }
 
-        try? await target.setVideoSettings(videoSettings)
-
+        do {
+            try await target.setVideoSettings(videoSettings)
+        } catch {
+            sendlog(message: "[ReplayVideoConfiguration] stage=failed error=\(error)")
+            return false
+        }
         await target.restartVideoEncoding(reason: "video settings updated")
-
-        let geometry = resolvedStreamGeometry(source: CGSize(width: width, height: height))
-        sendlog(message: "套用完整 video settings: source=\(width)x\(height) encoder=\(Int(geometry.encoderSize.width))x\(Int(geometry.encoderSize.height)) codec=\(codec) profile=\(profilelvl) keyframe=\(keyFramePolicy.duration)s bitrate=\(RPConfig.shared.state.BitRate/1000)kbps")
+        let applied = await target.videoSettings
+        sendlog(message: "[ReplayVideoConfiguration] stage=applied source=\(width)x\(height) encoder=\(Int(applied.videoSize.width))x\(Int(applied.videoSize.height)) codec=\(codec) bitrate=\(applied.bitRate) setSize=\(setSize)")
+        return !setSize || applied.videoSize == videoSettings.videoSize
     }
 
     /// 與 ScreenCaptureKit 共用的尺寸／旋轉解析；OD 最終、AD 中間，旋轉不改寫 encoder size。
@@ -1060,10 +1069,18 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         }
 
         if encoderW > 0 && encoderH > 0 {
-            await applyAllVideoSettings(width: encoderW, height: encoderH)
+            guard await applyAllVideoSettings(width: encoderW, height: encoderH) else {
+                stopBroadcastWithError("影片編碼設定失敗")
+                return
+            }
             sendlog(message: "預設影片尺寸: \(encoderW)x\(encoderH)")
         } else {
-            sendlog(message: "⚠️ 警告：未指定影片尺寸，將沿用ReplyKIT的寬高 Auto自動設置")
+            // 碼率／編碼等設定仍須套用，尺寸留待首幀，不輸出預設 854×480。
+            guard await applyAllVideoSettings(width: 0, height: 0, setSize: false) else {
+                stopBroadcastWithError("影片編碼設定失敗")
+                return
+            }
+            sendlog(message: "[ReplayVideoConfiguration] stage=awaitingSource mode=auto")
         }
 
     }
@@ -1114,9 +1131,6 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     }
     // MARK: Video Setting
     func configureMediaMixer() async {
-
-        // AdaptiveVideoBufferManager 已停用：setVideoInputBufferCounts 在 runtime 無效
-        // adaptiveBufferManager = AdaptiveVideoBufferManager()
 
         streamStataus = MyStreamBitRateStrategy(
             videoBitRate: RPConfig.shared.state.BitRate,
@@ -1208,6 +1222,22 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     // recovery path：不存在（已 init）或非 active → rate-limit 重建（每秒至多一次），
     // 避免 GPU 持續逾時期間每幀都 new + cleanup 的 rebuild 風暴。
     private func ensureVideoProcessor(_ buffer: CMSampleBuffer, timing: CMSampleTimingInfo) {
+        guard processorsInitialized, !isStopping, let stream = rtmpStream else { return }
+        if !videoConfigurationGate.isReady {
+            guard let image = buffer.imageBuffer else { return }
+            let width = CVPixelBufferGetWidth(image)
+            let height = CVPixelBufferGetHeight(image)
+            guard width > 0, height > 0, let token = videoConfigurationGate.begin() else { return }
+            // 傳原始尺寸，統一解析一次旋轉；不可先交換寬高再交給 geometry。
+            Task {
+                let success = await applyAllVideoSettings(width: width, height: height, stream: stream)
+                guard !isStopping, rtmpStream === stream else { return }
+                videoConfigurationGate.finish(token, succeeded: success)
+                if !success { stopBroadcastWithError("首幀影片尺寸設定失敗") }
+            }
+            return
+        }
+
         if let vp = videoProcessor, vp.isActive {
             vp.process(buffer, originalTime: timing)
             return
@@ -1294,7 +1324,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                 if !supported {
                     RPConfig.shared.state.videoCodec = "H264"
                     sendlog(message: "⚠️ HEVC 不被 server 支援，自動降級為 H.264")
-                    await applyAllVideoSettings(width: DWidth, height: DHeight)
+                    await applyAllVideoSettings(width: DWidth, height: DHeight, setSize: false)
                 }
             }
 
@@ -1440,12 +1470,14 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                     StreamLogReceiver.shared.enqueue(title: "HaishinKit", message: "[RTMP] \(event.level) \(detail)")
                 }
 
+                self.videoConfigurationGate.reset()
                 self.lastConfiguredSize = nil
 
                 self.needVideoConfiguration = false
                 self.needsReplayKitDimensionReport = true
 
                 await self.configureVideo_init()
+                guard !self.isStopping else { return }
                 await self.configureAudio()
                 await self.configureMediaMixer()
                 let diagnosticsProbe = StreamDiagnosticsProbe()
@@ -1455,6 +1487,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                 let diagnosticsStream = self.rtmpStream!
                 let diagnosticsConnection = self.rtmpConnection!
                 self.streamDiagnosticsTask = Task {
+                    var lastVideoFormat: String?
                     while !Task.isCancelled {
                         var snapshot = await diagnosticsProbe.snapshot(source: "ReplayKit", stream: diagnosticsStream, connection: diagnosticsConnection)
                         guard !Task.isCancelled else { return }
@@ -1476,6 +1509,13 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                         }
                         snapshot.audioTracks = StreamDiagnosticsSnapshot.audioTrackDiagnostics(
                             from: audio.tracks)
+                        if let encoded = snapshot.encoding?.video {
+                            let format = "\(encoded.width)x\(encoded.height)"
+                            if format != lastVideoFormat {
+                                lastVideoFormat = format
+                                sendlog(message: "[ReplayVideoConfiguration] stage=encoded actual=\(format) settings=\(snapshot.videoSettings ?? "unknown") mixer=\(snapshot.mixerVideo ?? "unknown")")
+                            }
+                        }
                         SocketClient.shared.sendStreamDiagnostics(snapshot)
                         do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { return }
                     }
@@ -1726,7 +1766,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
         let dimsCopy = (Int(newSize.width), Int(newSize.height))
         Task {
-            await applyAllVideoSettings(width: dimsCopy.0, height: dimsCopy.1)
+            await applyAllVideoSettings(width: width, height: height)
         }
         lastConfiguredSize = newSize
 
@@ -2281,28 +2321,13 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                         if SharedH != w { SharedDefaults.group?.set(w, forKey: "ReplyKitHeight") }
                     }
                     if needVideoConfiguration {
-                        let state = RPConfig.shared.state
-                        let configW: Int
-                        let configH: Int
-                        if state.ODWidth > 0 && state.ODHeight > 0 {
-                            configW = state.ODWidth
-                            configH = state.ODHeight
-                        } else if state.ADWidth > 0 && state.ADHeight > 0 {
-                            configW = state.ADWidth
-                            configH = state.ADHeight
-                        } else {
-                            configW = h
-                            configH = w
-                        }
-
-                        Task {
-                            await applyAllVideoSettings(width: configW, height: configH)
-                        }
+                        videoConfigurationGate.reset()
                     }
+                    needVideoConfiguration = false
+                    needsReplayKitDimensionReport = false
                 }
 
-                needVideoConfiguration = false
-                needsReplayKitDimensionReport = false
+                // 無效尺寸保留旗標，等待下一個有效來源影格。
 
 
 
