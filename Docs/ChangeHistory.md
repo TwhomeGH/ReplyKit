@@ -330,6 +330,12 @@
 - `[PiPImageCache]` 最多每五分鐘摘要等待／下載數、命中、拒絕、過期結果與耗時；`[PiPAdPerformance]` 最多每分鐘彙整已結束事件的首繪等待、轉場幀間隔及排程延遲。首繪是完成繪圖前的觀測，不代表系統已呈現。
 - 新增動畫邊界及縮圖／清除後重載測試；Apple SDK 編譯、圖片洪峰／取消競爭測試與實機動畫驗收仍待 CI／裝置確認，未宣稱已消除卡頓。
 
+## 2026.11.15 CI 模擬器狀態損壞修正
+
+- 由 `liveAPPTests.xcresult` 確認：test bundle 已載入、test runner 已就緒，之後 simulator 內的 `swcd` 以 `XPC_EXIT_REASON_SIGTERM_TIMEOUT` 被 SIGKILL，整台裝置 shutdown，`testmanagerd` 連線中斷，App 才收到 SIGTERM。
+- 這是 runner image 既有 simulator 狀態損壞，不是 App 邏輯崩潰；`build-for-testing` 的 `generic` destination 也不是根因。
+- `Boot simulator` 改為先 `simctl create` 全新裝置並開機；只有建立失敗才退回既有候選，避免沿用停在 creation state 的裝置。
+
 ## 2026.11.15 CI 測試 host bootstrap 修正
 
 - `build-for-testing` 改用實際選到的 simulator ID，不再用 `generic/platform=iOS Simulator`，避免 build products 與 test destination 不相容。

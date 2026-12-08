@@ -139,21 +139,11 @@ jobs:
           }
 
           CHOSEN=""
-          ATTEMPTS=0
-          while read -r CANDIDATE; do
-            [ -z "$CANDIDATE" ] && continue
-            # 只試前兩台標準候選，避免把時間預算花在一連串壞掉的裝置。
-            [ $ATTEMPTS -ge 2 ] && break
-            ATTEMPTS=$((ATTEMPTS + 1))
-            echo "Trying existing simulator $CANDIDATE"
-            if boot_until_ready "$CANDIDATE" 120; then
-              CHOSEN="$CANDIDATE"
-              break
-            fi
-            xcrun simctl shutdown "$CANDIDATE" >/dev/null 2>&1 || true
-          done < TestResults/simulator-candidates.txt
 
-          if [ -z "$CHOSEN" ] && [ -f TestResults/simulator-runtime.txt ] \
+          # 先建立全新的 simulator。runner image 內的既有裝置可能停在
+          # creation state 或帶著損壞的 CoreSimulator 狀態，boot 成功後才在
+          # 測試中觸發 swcd／testmanagerd 崩潰與整台裝置 shutdown。
+          if [ -f TestResults/simulator-runtime.txt ] \
              && [ -f TestResults/simulator-device-types.txt ]; then
             RUNTIME=$(head -n1 TestResults/simulator-runtime.txt)
             while read -r DEVICE_TYPE; do
@@ -169,6 +159,22 @@ jobs:
               fi
               xcrun simctl shutdown "$FRESH" >/dev/null 2>&1 || true
             done < TestResults/simulator-device-types.txt
+          fi
+
+          # 建新機失敗才退回既有候選，且只試前兩台標準候選。
+          if [ -z "$CHOSEN" ]; then
+            ATTEMPTS=0
+            while read -r CANDIDATE; do
+              [ -z "$CANDIDATE" ] && continue
+              [ $ATTEMPTS -ge 2 ] && break
+              ATTEMPTS=$((ATTEMPTS + 1))
+              echo "Trying existing simulator $CANDIDATE"
+              if boot_until_ready "$CANDIDATE" 120; then
+                CHOSEN="$CANDIDATE"
+                break
+              fi
+              xcrun simctl shutdown "$CANDIDATE" >/dev/null 2>&1 || true
+            done < TestResults/simulator-candidates.txt
           fi
 
           if [ -z "$CHOSEN" ]; then
