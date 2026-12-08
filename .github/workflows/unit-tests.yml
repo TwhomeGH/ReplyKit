@@ -35,8 +35,24 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
 
+      # 先跑不需要 macOS／模擬器的檢查；失敗時不要浪費 simulator 與 build 時間。
       - name: Test build information generator
         run: python3 Scripts/test_build_info.py
+
+      - name: Verify CI summary parser
+        run: python3 Scripts/test_ci_test_summary.py
+
+      - name: Verify AltStore source updater
+        run: python3 Scripts/test_update_altstore_source.py
+
+      - name: Verify release classifier
+        run: python3 Scripts/test_classify_release.py
+
+      - name: Verify diagnostic viewer
+        run: python3 -m unittest Scripts.test_diagnostic_viewer
+
+      - name: Verify simulator selector
+        run: python3 Scripts/test_select_test_simulator.py
 
       - name: Verify Xcode 27 and iOS SDKs
         run: |
@@ -64,9 +80,6 @@ jobs:
             -project liveAPP.xcodeproj -scheme liveAPP \
             -onlyUsePackageVersionsFromResolvedFile 2>&1 | tee TestResults/resolve.log
 
-      - name: Verify simulator selector
-        run: python3 Scripts/test_select_test_simulator.py
-
       - name: Select scheme-compatible iPhone simulator
         id: simulator
         timeout-minutes: 5
@@ -83,6 +96,25 @@ jobs:
             -showdestinations 2>&1 | tee TestResults/destinations.log
           python3 Scripts/select_test_simulator.py \
             --sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+
+      # 真正的編譯錯誤要在 boot 之前出現；generic destination 不需要啟動模擬器。
+      - name: Build for testing (no simulator boot)
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          mkdir -p TestResults
+          xcodebuild -skipPackagePluginValidation -skipMacroValidation \
+            -clonedSourcePackagesDirPath "$BUILD_INFO_PACKAGES_DIR" \
+            build-for-testing \
+            -project liveAPP.xcodeproj -scheme liveAPP \
+            -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$PWD/TestResults/DerivedData" \
+            -only-testing:liveAPPTests \
+            -parallel-testing-enabled NO \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee TestResults/build.log
 
       - name: Boot simulator (with fallback)
         id: boot
@@ -144,18 +176,6 @@ jobs:
           echo "id=$CHOSEN" >> "$GITHUB_OUTPUT"
           echo "Simulator: $CHOSEN" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify CI summary parser
-        run: python3 Scripts/test_ci_test_summary.py
-
-      - name: Verify AltStore source updater
-        run: python3 Scripts/test_update_altstore_source.py
-
-      - name: Verify release classifier
-        run: python3 Scripts/test_classify_release.py
-
-      - name: Verify diagnostic viewer
-        run: python3 -m unittest Scripts.test_diagnostic_viewer
-
       - name: Run liveAPP unit tests
         timeout-minutes: 20
         env:
@@ -163,11 +183,13 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -skipPackagePluginValidation -skipMacroValidation \
-            -clonedSourcePackagesDirPath "$BUILD_INFO_PACKAGES_DIR" test \
+            -clonedSourcePackagesDirPath "$BUILD_INFO_PACKAGES_DIR" \
+            test-without-building \
             -project liveAPP.xcodeproj -scheme liveAPP \
             -configuration Debug \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -destination-timeout 120 \
+            -derivedDataPath "$PWD/TestResults/DerivedData" \
             -only-testing:liveAPPTests \
             -parallel-testing-enabled NO \
             -disableAutomaticPackageResolution \
@@ -179,9 +201,14 @@ jobs:
         if: always()
         run: |
           set -o pipefail
-          python3 Scripts/ci_test_summary.py TestResults/tests.log \
-            --markdown TestResults/summary.md \
-            --github-summary
+          if [ -f TestResults/tests.log ]; then
+            python3 Scripts/ci_test_summary.py TestResults/tests.log \
+              --markdown TestResults/summary.md \
+              --github-summary
+          else
+            echo "### iOS Unit Tests" >> "$GITHUB_STEP_SUMMARY"
+            echo "Build failed before tests ran; see TestResults/build.log." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload test results and logs
         if: always()

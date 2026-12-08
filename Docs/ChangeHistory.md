@@ -330,6 +330,13 @@
 - `[PiPImageCache]` 最多每五分鐘摘要等待／下載數、命中、拒絕、過期結果與耗時；`[PiPAdPerformance]` 最多每分鐘彙整已結束事件的首繪等待、轉場幀間隔及排程延遲。首繪是完成繪圖前的觀測，不代表系統已呈現。
 - 新增動畫邊界及縮圖／清除後重載測試；Apple SDK 編譯、圖片洪峰／取消競爭測試與實機動畫驗收仍待 CI／裝置確認，未宣稱已消除卡頓。
 
+## 2026.11.15 CI 先編譯再啟動模擬器
+
+- `unit-tests.yml` 把 Python／selector 檢查移到最前面，不再等 simulator boot 後才執行。
+- 新增 `build-for-testing`：使用 `generic/platform=iOS Simulator` 與獨立 `TestResults/DerivedData` 先做真正編譯，Swift／測試 bundle 錯誤會在 boot 之前失敗。
+- 測試改為 `test-without-building`，重用同一份 DerivedData；避免原本 `xcodebuild test` 重新編譯，也把 build 與 test 的 timeout 分開。
+- build 失敗時 summary 會明確寫「Build failed before tests ran」，不會因缺少 `tests.log` 讓 summary 再失敗。
+
 ## 2026.11.15 ReplyKit 診斷模組抽出
 
 - 新增 `ReplyKIT/BroadcastDiagnostics.swift`，把原本塞在 `SampleHandler` 的 VHealth、AHealth、音訊格式偵測與系統資訊抽成 `VideoHealthMonitor`、`AudioHealthMonitor`、`AudioFormatLogger`、`DiagnosticsSystemInfo`。

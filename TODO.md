@@ -28,6 +28,7 @@
 
 - [x] ReplyKit observer 生命週期第一階段：`registerObservers`／`removeObservers` 加可重入狀態與 `registeredEvents`；`broadcastEnd` 同步移除，不再依賴 async Task 或 `captureLease`；`deinit` 保留為 fallback。
 - [x] ReplyKit 診斷第二階段：VHealth／AHealth／音訊格式與系統資訊抽到 `BroadcastDiagnostics.swift`；`SampleHandler` 只保留取樣入口與 frame counter，診斷輸出格式與視窗行為不變。
+- [x] CI 先編譯再 boot：Python／selector 檢查提前，`build-for-testing` 使用 generic simulator destination 先抓編譯錯誤，再 boot 並用 `test-without-building` 重用 DerivedData；尚待一次實際 CI 驗證。
 - [x] 分段錄影合併去重：同群組已有完成的合併檔時重用，不再產生第二個同內容 MP4；`[RecordingMerge]` 加入 `path=`。
 - [x] 本地錄影群組在已有合併檔時顯示「已合併，原片段保留」；合併檔位於同一群組內，標示「整場合併影片（原片段保留）」並顯示 UUID。
 - [x] 分段片段若影片尾端比音訊少超過 2 秒，標記 `qualityIssue` 並跳過自動合併，避免產出凍結影片；原片段保留。
