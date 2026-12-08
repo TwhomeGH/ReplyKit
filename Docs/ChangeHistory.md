@@ -1,5 +1,19 @@
 # 變更歷史
 
+## 2026.12.08 08:50 共用串流日誌接收層（GMT+8）
+
+- App／擴展共用 StreamLogReceiver，每程序只安裝一次可識別 token 的核心 logger handler，保留至程序結束；舊核心摘要前綴集中於相容政策。
+- RTMP 移除 SCK 訊息前綴白名單，統一保留 always／warn／error；詳細模式額外保留非 trace 日誌。telemetry 不再受寫檔篩選影響。
+- 共用秘密遮蔽與單筆上限；最多 128 筆背景待寫訊息，溢出計數限頻回報，不把逐筆檔案 I/O 放回底層回呼。仍遵守各程序既有日誌總開關。
+- 新增保底事件、詳細模式與遮蔽測試；語法檢查通過，Apple SDK 整合與實機驗收待 CI。
+
+## 2026.12.07 04:31 sync2 音訊診斷接收準備（GMT+8）
+
+- ScreenCaptureKit 與 ReplayKit logger bridge 接收 AudioWorkAudit，正常每 30 秒摘要由底層控制，不依賴詳細診斷頁開關。
+- CaptureAudioSettings 增加 session、streaming／recording，讓只推流與錄影場景可核對。
+- AEC、時間對齊及丟幀策略保持原樣；主 App 套件 pin 尚未更新，須待底層提交與 CI 通過後接入，sync2 IPA 尚未建置。
+- 本機 Swift 語法檢查通過；Apple SDK 與裝置驗收待完成。
+
 ## 2026.12.04 系統壓力與主執行緒診斷（GMT+8）
 
 - 新增 `SystemPressureDiagnostics`：`[IdleResources]` 會帶 `thermal=nominal|fair|serious|critical`、`lowPower=true|false`、系統 1/5/15 分鐘 load average；熱狀態或低耗電模式變更時另記 `[SystemPressure] event=...`。

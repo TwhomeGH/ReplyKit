@@ -216,14 +216,7 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
     /// 與 session 分開的物件識別；停止清空 session 後仍可核對實際釋放。
     private let lifetimeID = UUID()
 
-    /// `[ContentSyncAudit]` 走 HaishinKit 全域 logger，不在 RTMP `setOnLog` 內；
-    /// 用額外 handler 轉送到 App 診斷，避免覆蓋 RTMPConnection 的 onLog。
-    private static let installHaishinKitLogBridge: Void = {
-        HaishinKit.logger.addLogHandler { _, message in
-            guard message.hasPrefix("[ContentSyncAudit]") else { return }
-            sendlog(title: "HaishinKit", message: message)
-        }
-    }()
+
 
     deinit {
         sendlog(message: "[CaptureLifetime] source=\(lifetimeID) event=deinit")
@@ -334,7 +327,7 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
     /// - Throws: 無法繼續擷取的初始化錯誤、系統啟動錯誤或工作取消。
     ///   呼叫端負責呼叫 finish(message:) 收回已建立的資源。
     private func start(filter: SCContentFilter, token: UUID) async throws {
-        _ = Self.installHaishinKitLogBridge
+        StreamLogReceiver.install()
         let defaults = userDefaults ?? .standard
         let od = CGSize(width: defaults.integer(forKey: "odstW"),
                         height: defaults.integer(forKey: "odstH"))
@@ -560,7 +553,7 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         var mixing = CaptureMediaPipeline.audioSettings(from: await pipeline.mixer.audioMixerSettings, microphone: filter.isMicrophoneEnabled)
         mixing.tracks[0]?.volume = Self.volume(defaults, key: "appVolume")
         mixing.tracks[1]?.volume = Self.volume(defaults, key: "micVolume")
-        sendlog(message: "[CaptureAudioSettings] appVolume=\(mixing.tracks[0]?.volume ?? 0) micVolume=\(mixing.tracks[1]?.volume ?? 0) mainTrack=\(mixing.mainTrack) outputFormatTrack=\(mixing.outputFormatTrack) aec=\(mixing.isEchoCancellationEnabled) aecReference=\(mixing.echoCancellationReferenceTrack)")
+        sendlog(message: "[CaptureAudioSettings] session=\(session) streaming=\(mode.wantsStreaming) recording=\(mode.wantsRecording) appVolume=\(mixing.tracks[0]?.volume ?? 0) micVolume=\(mixing.tracks[1]?.volume ?? 0) mainTrack=\(mixing.mainTrack) outputFormatTrack=\(mixing.outputFormatTrack) aec=\(mixing.isEchoCancellationEnabled) aecReference=\(mixing.echoCancellationReferenceTrack)")
         await pipeline.mixer.setAudioMixerSettings(mixing)
         var videoMixing = await pipeline.mixer.videoMixerSettings
         videoMixing.mode = .passthrough
@@ -639,6 +632,7 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         connection = conn; output = stream
         let logSession = state.id?.uuidString ?? "none"
         let logSecrets = [url, key]
+        let logDetailed = defaults.bool(forKey: "enableRTMPLog")
         serverStatusTask?.cancel()
         // 此連線由本來源直接建立，未交給 RTMPSession；只在此處持有 status 訂閱。
         serverStatusTask = Task { [weak self] in
@@ -650,16 +644,13 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
             }
         }
         await conn.setOnLog { [weak self] event in
-            // 放行連線生命週期、低頻佇列／時間軸摘要及同步事件；仍遮蔽敏感資訊。
-            let prefixes = ["VideoQueue", "TCP ", "State:", "S0 version", "S0S1 received",
-                            "Waiting for S2", "Response:", "Connect ", "Command error",
-                            "Command timeout", "Socket recv", "Receive loop ended", "Close requested", "Reconnect",
-                            "Reconnecting", "Keepalive", "Liveness watchdog", "Output continuity",
-                            "audio:", "audio track", "inputFormat:", "AudioCodec", "publish throughput", "publish timeline", "audio resync:", "A/V",
-                            "audio stall", "Restarting audio", "failedTo", "unableTo"]
-            guard event.level == .error || prefixes.contains(where: { event.message.hasPrefix($0) }) else { return }
-            let detail = CaptureErrorDiagnostics.sanitize(event.message + " " + (event.detail ?? ""), secrets: logSecrets)
-            sendlog(message: "[CaptureTransport] session=\(logSession) \(detail)")
+            if StreamLogPolicy.transport(event.level, always: event.always,
+                                         detailed: logDetailed) {
+                let detail = StreamLogPolicy.sanitize(event.message + " " + (event.detail ?? ""), secrets: logSecrets)
+                StreamLogReceiver.shared.enqueue(title: "HaishinKit",
+                    message: "[CaptureTransport] session=\(logSession) level=\(event.level) \(detail)")
+            }
+            // telemetry 不經寫檔篩選；關閉詳細日誌仍維持設備資訊與發布狀態更新。
             Task { @MainActor [weak self] in
                 guard let self, self.state.id?.uuidString == logSession,
                       self.state.phase != .stopping, self.state.phase != .idle else { return }

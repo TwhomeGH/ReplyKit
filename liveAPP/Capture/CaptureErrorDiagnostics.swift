@@ -12,23 +12,9 @@ enum CaptureErrorDiagnostics {
         return "scheme=\(scheme) host=\(sanitize(host, secrets: [key])) port=\(port) portSource=\(url.port == nil ? "default" : "explicit") appPath=\(path)"
     }
     static func sanitize(_ text: String, secrets: [String]) -> String {
-        var result = text
-        var tokens = secrets
-        for secret in secrets {
-            tokens.append(secret.removingPercentEncoding ?? secret)
-            if let components = URLComponents(string: secret) {
-                tokens += [components.user, components.password].compactMap { $0 }
-                tokens += (components.queryItems ?? []).compactMap(\.value)
-            }
-            if let base = secret.split(separator: "?").first { tokens.append(String(base)) }
-        }
-        for token in Set(tokens).filter({ !$0.isEmpty }).sorted(by: { $0.count > $1.count }) {
-            result = result.replacingOccurrences(of: token, with: "<redacted>")
-        }
-        result = result.replacingOccurrences(of: #"(?i)\b(?:rtmps?|https?)://[^\s\"<>]+"#, with: "<url>", options: .regularExpression)
-        result = result.replacingOccurrences(of: #"(?i)(token|password|secret|key|signature|auth)\s*[=:]\s*[^\s,;]+"#, with: "$1=<redacted>", options: .regularExpression)
-        return String(result.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ").prefix(4096))
+        StreamLogPolicy.sanitize(text, secrets: secrets)
     }
+
     static func describe(_ error: Error, secrets: [String]) -> String {
         var parts = ["type=\(String(reflecting: type(of: error)))"]
         if Mirror(reflecting: error).displayStyle == .enum {

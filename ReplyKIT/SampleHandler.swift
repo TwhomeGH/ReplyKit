@@ -42,14 +42,7 @@ class SharedDefaults {
 @available(iOS 10.0, *)
 class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
-    /// `[ContentSyncAudit]` 走 HaishinKit 全域 logger，不在 RTMP `setOnLog` 內；
-    /// 用額外 handler 轉送到 App 診斷，避免覆蓋 RTMPConnection 的 onLog。
-    private static let installHaishinKitLogBridge: Void = {
-        HaishinKit.logger.addLogHandler { _, message in
-            guard message.hasPrefix("[ContentSyncAudit]") else { return }
-            sendlog(title: "HaishinKit", message: message)
-        }
-    }()
+
 
 
     var DWidth = 0
@@ -677,7 +670,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     // MARK: 初始化
     override init() {
-        _ = Self.installHaishinKitLogBridge
+        StreamLogReceiver.install()
 
         ADWidth = RPConfig.shared.state.ADWidth
         ADHeight = RPConfig.shared.state.ADHeight
@@ -1439,9 +1432,12 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                 self.rtmpStream = RTMPStream(connection: self.rtmpConnection!)
 
                 // 包含底層低頻 publish timeline；診斷開關於開始推流前啟用。
+                let logSecrets = [self.rtmpURL ?? "", self.rtmpKey ?? ""]
                 await self.rtmpConnection?.setOnLog { event in
-                    guard event.always || RPConfig.shared.state.enableRTMPLog else { return }
-                    sendlog(message: "[RTMP] \(event.level) \(event.message) \(event.detail ?? "")")
+                    guard StreamLogPolicy.transport(event.level, always: event.always,
+                        detailed: RPConfig.shared.state.enableRTMPLog) else { return }
+                    let detail = StreamLogPolicy.sanitize(event.message + " " + (event.detail ?? ""), secrets: logSecrets)
+                    StreamLogReceiver.shared.enqueue(title: "HaishinKit", message: "[RTMP] \(event.level) \(detail)")
                 }
 
                 self.lastConfiguredSize = nil
