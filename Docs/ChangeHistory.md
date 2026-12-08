@@ -330,6 +330,13 @@
 - `[PiPImageCache]` 最多每五分鐘摘要等待／下載數、命中、拒絕、過期結果與耗時；`[PiPAdPerformance]` 最多每分鐘彙整已結束事件的首繪等待、轉場幀間隔及排程延遲。首繪是完成繪圖前的觀測，不代表系統已呈現。
 - 新增動畫邊界及縮圖／清除後重載測試；Apple SDK 編譯、圖片洪峰／取消競爭測試與實機動畫驗收仍待 CI／裝置確認，未宣稱已消除卡頓。
 
+## 2026.11.15 ReplyKit 診斷模組抽出
+
+- 新增 `ReplyKIT/BroadcastDiagnostics.swift`，把原本塞在 `SampleHandler` 的 VHealth、AHealth、音訊格式偵測與系統資訊抽成 `VideoHealthMonitor`、`AudioHealthMonitor`、`AudioFormatLogger`、`DiagnosticsSystemInfo`。
+- `SampleHandler` 只保留取樣入口與 frame counter，呼叫 `videoHealth.record(...)`、`audioFormatLogger.record(...)`、`audioHealth.record(...)`；VHealth／AHealth 的視窗、狀態分類、Socket 上報與 `[VHealth]`／`[AHealth]` 文案保持不變。
+- `lastAudioGapSequence` 留在 `SampleHandler`，因為它只服務 `broadcastStarted` 的音訊缺口事件去重，不屬於 AHealth。
+- 這是 `SampleHandler` 重構的第二階段，先把低耦合的診斷抽出；尚未搬移 RTMP、media pipeline 與事件分派。
+
 ## 2026.11.15 ReplyKit observer 生命週期收尾
 
 - `SampleHandler` 的 Darwin 事件 observer 改為可重入的 `observersRegistered` 狀態，並保存實際註冊的 `registeredEvents`；`registerObservers`／`removeObservers` 不再重複註冊或依賴之後可能改變的 `Eventlisten.eventNames`。
