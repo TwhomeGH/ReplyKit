@@ -60,6 +60,9 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     var volumeCheckTimer: Timer?
     private var lastRuntimeDebugConfigVersion = 0
+    /// 避免重複註冊／移除；deinit 與 broadcastEnd 都可能呼叫移除。
+    private var observersRegistered = false
+    private var registeredEvents: [String] = []
 
     var volumeNotifier : VolumeNotifier?
 
@@ -153,8 +156,13 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     // MARK: 註冊所有事件
     func registerObservers() {
+        guard !observersRegistered else { return }
+        let events = Eventlisten.shared.eventNames
+        guard !events.isEmpty else { return }
+        observersRegistered = true
+        registeredEvents = events
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        for event in Eventlisten.shared.eventNames {
+        for event in events {
             CFNotificationCenterAddObserver(center,
                                             UnsafeRawPointer(Unmanaged.passUnretained(self).toOpaque()),
                                             { (_, observer, name, _, _) in
@@ -168,18 +176,24 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                                             nil,
                                             .deliverImmediately)
         }
+        logger.debug("ReplyKit observers registered count=\(events.count)")
     }
 
 
     // MARK: 移除所有觀察者
     private func removeObservers() {
+        guard observersRegistered else { return }
+        observersRegistered = false
+        let events = registeredEvents
+        registeredEvents.removeAll()
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        for event in Eventlisten.shared.eventNames {
+        for event in events {
             CFNotificationCenterRemoveObserver(center,
                                                UnsafeRawPointer(Unmanaged.passUnretained(self).toOpaque()),
                                                CFNotificationName(event as CFString),
                                                nil)
         }
+        logger.debug("ReplyKit observers removed count=\(events.count)")
     }
 
     private func reloadVideoDimensions(trigger: String) async -> (
@@ -688,6 +702,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     deinit {
         logger.info("ReplyKit Debug deinit")
+        removeObservers()
 
     }
 
@@ -1637,6 +1652,8 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     private var broadcastEndTask: Task<Void, Never>?
 
     func broadcastEnd(message: String = "正常結束") {
+        // ReplayKit 可能在 async 收尾前就結束 extension；observer 必須同步移除。
+        removeObservers()
         Task { await volumeSync.stop() }
         guard captureLease != nil else { return }
         guard broadcastEndTask == nil else { return }
@@ -1656,9 +1673,6 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
             SocketClient.shared.sendStreamEnd()
 
             isSessionReady = false
-
-            removeObservers()
-
 
             // 1. 關閉串流：停 codec + 送出 closeStream 指令
 

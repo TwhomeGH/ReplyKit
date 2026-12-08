@@ -330,6 +330,12 @@
 - `[PiPImageCache]` 最多每五分鐘摘要等待／下載數、命中、拒絕、過期結果與耗時；`[PiPAdPerformance]` 最多每分鐘彙整已結束事件的首繪等待、轉場幀間隔及排程延遲。首繪是完成繪圖前的觀測，不代表系統已呈現。
 - 新增動畫邊界及縮圖／清除後重載測試；Apple SDK 編譯、圖片洪峰／取消競爭測試與實機動畫驗收仍待 CI／裝置確認，未宣稱已消除卡頓。
 
+## 2026.11.15 ReplyKit observer 生命週期收尾
+
+- `SampleHandler` 的 Darwin 事件 observer 改為可重入的 `observersRegistered` 狀態，並保存實際註冊的 `registeredEvents`；`registerObservers`／`removeObservers` 不再重複註冊或依賴之後可能改變的 `Eventlisten.eventNames`。
+- `broadcastEnd` 在建立 async 收尾 Task 前同步 `removeObservers()`，不再受 `captureLease` guard 或 extension 提前結束影響；`deinit` 保留為最後保險，重複呼叫會直接返回。
+- 這是 `SampleHandler` 重構的第一階段，只修生命週期，不動串流、編碼與事件行為。
+
 ## 2026.11.15 擷取佇列改用等待延遲政策
 
 - `CaptureMailbox` 的 `age` 改為 `maxDelay`：它代表樣本在佇列中的最長等待時間，不是緩衝長度、編碼器延遲或 GPU 處理時間。`oldestAgeSeconds` 改為 `oldestDelaySeconds`。

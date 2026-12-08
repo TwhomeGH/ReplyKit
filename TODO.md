@@ -26,6 +26,7 @@
 
 ## 2026-11-15 核對摘要
 
+- [x] ReplyKit observer 生命週期第一階段：`registerObservers`／`removeObservers` 加可重入狀態與 `registeredEvents`；`broadcastEnd` 同步移除，不再依賴 async Task 或 `captureLease`；`deinit` 保留為 fallback。
 - [x] 分段錄影合併去重：同群組已有完成的合併檔時重用，不再產生第二個同內容 MP4；`[RecordingMerge]` 加入 `path=`。
 - [x] 本地錄影群組在已有合併檔時顯示「已合併，原片段保留」；合併檔位於同一群組內，標示「整場合併影片（原片段保留）」並顯示 UUID。
 - [x] 分段片段若影片尾端比音訊少超過 2 秒，標記 `qualityIssue` 並跳過自動合併，避免產出凍結影片；原片段保留。
