@@ -3,6 +3,7 @@ import CoreAudio
 import CoreMedia
 import HaishinKit
 import MachO
+import QuartzCore
 
 /// 只提供診斷需要的系統資訊，避免 Health monitor 依賴 SampleHandler。
 enum DiagnosticsSystemInfo {
