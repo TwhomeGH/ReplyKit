@@ -12,6 +12,7 @@ final class BackgroundTaskManager {
     private let socketKeepAliveTaskID = "com.nuclear.liveAPP.socket.keepalive"
     #if os(iOS)
     private var socketBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    private var socketHandshakeTaskID: UIBackgroundTaskIdentifier = .invalid
     #endif
 
     private init() {}
