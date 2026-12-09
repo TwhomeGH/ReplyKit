@@ -6,6 +6,8 @@
 - `SampleHandler` 的 `rtmpConnection`／`rtmpStream` 改為 session 的唯讀代理；`broadcastStarted` 只呼叫 `session.configure(enhanced:)` 與 `session.start(url:key:)`。
 - `BroadcastSessionHost` 只暴露 `mediaMixer`、輸出尺寸、`applyAllVideoSettings`、停止直播與 session ready 狀態；關閉順序仍留在 `SampleHandler.broadcastEnd`，避免一次改動收尾流程。
 - `BroadcastSession.close()` 接手 `broadcastEnd` 的 RTMP 收尾，順序維持 stream → mixer → connection；`SampleHandler` 只負責 processor／lease 清理。
+- 修正 `broadcastStarted` 的 pipeline 順序：先 `initProcessors`，再 `mediaMixer.startRunning()`，之後才設 `processorsInitialized`、啟動 `volumeSync` 與 RTMP session；診斷 task 改到 session 啟動後才開始，不再在未連線時取 snapshot。
+- 這一步是行為修正：mixer 尚未 running 時不再處理影格；若 session 啟動失敗會跳過診斷啟動。
 - 本地 `swiftc -parse` 與 scoped diagnostics 通過；未 push、未跑 CI、未實機驗證重連。
 
 ## 2026.12.09 Metal Toolchain probe-first 與 cache key 修正（GMT+8）

@@ -1048,6 +1048,47 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                 guard !self.isStopping else { return }
                 await self.configureAudio()
                 await self.configureMediaMixer()
+                sendlog(message:"✅ MediaMixer 配置完成")
+
+                logger.info("✅ MediaMixer 配置完成")
+
+
+                // configureVideo_init() 已套用完整 videoSettings，此處僅 log 確認
+                let publishSize = await self.rtmpStream.videoSettings.videoSize
+                sendlog(message: "RTMP Publish 前 videoSize: \(Int(publishSize.width))x\(Int(publishSize.height))")
+
+                // Processor 必須在 mixer 啟動前建立，但不能在 mixer 啟動前開始處理影格。
+                self.initProcessors()
+                SocketClient.shared.onPageStateChanged = { [weak self] key, value in
+                    if key == "onAudioPage", let boolVal = value as? Bool {
+                        RPConfig.shared.onAudioPage = boolVal
+                        self?.audioProcessor?.updatePage(status: boolVal)
+                    }
+                }
+                SocketClient.shared.onAudioConfigChanged = { [weak self] micGain, echoFix, noiseFix, agcFix, metalAudio in
+                    self?.audioProcessor?.updateAudioState(
+                        micGain: micGain,
+                        echoFix: echoFix,
+                        noiseFix: noiseFix,
+                        agcFix: agcFix,
+                        metalAudio: metalAudio
+                    )
+                }
+                sendlog(message:"✅ Processor 初始化完成 audio:\(self.audioProcessor != nil) video:\(self.videoProcessor != nil)")
+                logger.info("✅ Processor 初始化完成")
+
+                // 先啟動 mixer，再開放 processSampleBuffer 進入 processors。
+                await self.mediaMixer.startRunning()
+                sendlog(message:"✅ MediaMixer 已啟動")
+                self.processorsInitialized = true
+                await self.volumeSync.start()
+
+                let url = self.rtmpURL
+                let key = self.rtmpKey
+                await self.session.start(url: url, key: key)
+                guard !self.isStopping else { return }
+
+                // 連線／publish 後才啟動診斷，避免 startup 期間取得未連線 snapshot。
                 let diagnosticsProbe = StreamDiagnosticsProbe()
                 self.streamDiagnosticsProbe = diagnosticsProbe
                 await self.mediaMixer.addOutput(diagnosticsProbe)
@@ -1088,55 +1129,6 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                         do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { return }
                     }
                 }
-
-                await Task.yield()
-
-                sendlog(message:"✅ MediaMixer 配置完成")
-
-                logger.info("✅ MediaMixer 配置完成")
-
-
-                // configureVideo_init() 已套用完整 videoSettings，此處僅 log 確認
-                let publishSize = await self.rtmpStream.videoSettings.videoSize
-                sendlog(message: "RTMP Publish 前 videoSize: \(Int(publishSize.width))x\(Int(publishSize.height))")
-
-                // 先初始化 Processor，確保音視頻管線在 RTMP 連線前準備就緒
-                self.initProcessors()
-                self.processorsInitialized = true
-                await volumeSync.start()
-                SocketClient.shared.onPageStateChanged = { [weak self] key, value in
-                    if key == "onAudioPage", let boolVal = value as? Bool {
-                        RPConfig.shared.onAudioPage = boolVal
-                        self?.audioProcessor?.updatePage(status: boolVal)
-                    }
-                }
-                SocketClient.shared.onAudioConfigChanged = { [weak self] micGain, echoFix, noiseFix, agcFix, metalAudio in
-                    self?.audioProcessor?.updateAudioState(
-                        micGain: micGain,
-                        echoFix: echoFix,
-                        noiseFix: noiseFix,
-                        agcFix: agcFix,
-                        metalAudio: metalAudio
-                    )
-                }
-                sendlog(message:"✅ Processor 初始化完成 audio:\(self.audioProcessor != nil) video:\(self.videoProcessor != nil)")
-                logger.info("✅ Processor 初始化完成")
-
-                // 先啟動 MediaMixer，避免連線失敗時整條管線停擺
-                // 隔離 HaishinKit 內部 Task 的 stack 壓力
-                Task {
-                    await mediaMixer.startRunning()
-                    sendlog(message:"✅ MediaMixer 已啟動")
-
-                    let url = self.rtmpURL
-                    let key = self.rtmpKey
-
-                    await self.session.start(url: url, key: key)
-
-                }
-
-
-
 
                 self.isInitialSyncDone = true
                 sendlog(message: "Socket初始配置完成")
