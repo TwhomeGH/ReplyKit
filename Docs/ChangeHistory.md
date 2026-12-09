@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.12.09 ReplyKit 樣本處理加上 session ready 閘門（GMT+8）
+
+- `ensureVideoProcessor`／`ensureAudioProcessor` 除了 `processorsInitialized` 外，再要求 `isSessionReady`；RTMP publish 完成前不再把影格送進 processor。
+- 這樣 startup 期間的 ReplayKit 樣本不會先被編碼或寫入 mixer，代價是 publish 前的影格全部丟棄。
+- `swiftc -parse` 通過；未 push、未跑 CI、未實機驗證。
+
 ## 2026.12.09 ReplyKit media pipeline 抽取（GMT+8）
 
 - 新增 `ReplyKIT/BroadcastMediaPipeline.swift`，接管 `CaptureMediaPipeline`、`MediaMixer`、`audioProcessor`、`videoProcessor`、`volumeNotifier`、`streamStatus`。

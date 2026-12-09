@@ -723,7 +723,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     // recovery path：不存在（已 init）或非 active → rate-limit 重建（每秒至多一次），
     // 避免 GPU 持續逾時期間每幀都 new + cleanup 的 rebuild 風暴。
     private func ensureVideoProcessor(_ buffer: CMSampleBuffer, timing: CMSampleTimingInfo) {
-        guard processorsInitialized, !isStopping, let stream = rtmpStream else { return }
+        guard processorsInitialized, isSessionReady, !isStopping, let stream = rtmpStream else { return }
         if !videoConfigurationGate.isReady {
             guard let image = buffer.imageBuffer else { return }
             let width = CVPixelBufferGetWidth(image)
@@ -744,7 +744,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
             return
         }
 
-        guard processorsInitialized, !isStopping else { return }
+        guard processorsInitialized, isSessionReady, !isStopping else { return }
         guard lastTimestamp.seconds > lastlogTime + logInterval else { return }
         lastlogTime = lastTimestamp.seconds
 
@@ -758,12 +758,13 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     // AudioProcessor.isActive 恆為 true（無 GPU 逾時機制），故不存在「存在但 inactive」分支。
     private func ensureAudioProcessor(_ buffer: CMSampleBuffer, trackType: AudioTrackType, timing: CMSampleTimingInfo) {
+        guard processorsInitialized, isSessionReady, !isStopping else { return }
         if let ap = audioProcessor {
             ap.enqueue(buffer, trackType: trackType, originalTime: timing)
             return
         }
 
-        guard processorsInitialized, !isStopping else { return }
+        guard !isStopping else { return }
         guard lastTimestamp.seconds > lastlogTimeAudio + logInterval else { return }
         lastlogTimeAudio = lastTimestamp.seconds
 
