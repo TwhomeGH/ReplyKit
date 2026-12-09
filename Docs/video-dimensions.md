@@ -83,7 +83,7 @@ runtime 更新時必須同時刷新 AD 與 OD，避免 encoder 已經切到新�
 - `intermediateSize`：AD；只保留給 GPU rotator，不由旋轉改寫，也不參與最終輸出。
 - `rotation`：0／90／180／270，決定 mixer 方向與 capture 轉置；不要再用 `default` 猜測交換。
 - `outputSource`：標示輸出是 `policy`／`explicitOutput`／`nativeSource`／`fallback`。
-- `fillsCanvas`：`standardFill` 時 GPU 使用 `max` scale 與負 offset 裁切；CPU fallback 只複製輸出範圍內的交集。SCK 仍由 `ScreenStreamVideoRotator` 處理 fill。
+- `fillsCanvas`：`standardFill` 時 GPU 使用 `max` scale 與負 offset 裁切；Metal shader 在 fill 模式會 clamp 邊緣座標，letterbox 才寫黑邊。CPU fallback 只複製輸出範圍內的交集。SCK 仍由 `ScreenStreamVideoRotator` 處理 fill。
 - 只改 OD 時，應只更新 encoder／overlay／rotator 輸出，不能改 AD 或 capture；這是後續 `outputOnly` transition 的界線。
 
 ## 後端差異

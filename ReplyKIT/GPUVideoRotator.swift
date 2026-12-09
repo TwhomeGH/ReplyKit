@@ -180,6 +180,8 @@ final class RPVideoRotatorNV12BatchQueueOptimized: @unchecked Sendable {
         var uniformScale: Float
         var offsetX: Float
         var offsetY: Float
+        /// 1 = 裁切填滿；Shader 在邊緣改用 clamp，避免浮點誤差產生黑邊。
+        var fillsCanvas: UInt32
     }
 
     /// Params 幾何快照的 key：Params 只依「輸入尺寸 / 輸出尺寸 / oDst / 角度」
@@ -244,7 +246,8 @@ final class RPVideoRotatorNV12BatchQueueOptimized: @unchecked Sendable {
             srcCenterX: Float(srcW) * 0.5, srcCenterY: Float(srcH) * 0.5,
             halfW: Float(srcW) * 0.5, halfH: Float(srcH) * 0.5,
             uniformScale: uniformScale,
-            offsetX: offsetX, offsetY: offsetY
+            offsetX: offsetX, offsetY: offsetY,
+            fillsCanvas: fillsCanvas ? 1 : 0
         )
     }
 

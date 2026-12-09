@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.12.09 補強 standardFill 的 Metal 邊緣處理（GMT+8）
+
+- `Params` 新增 `fillsCanvas` 旗標；`rotateNV12_bilinear`／`rotateNV12_bicubic` 在 fill 模式將超出來源的座標 clamp 到邊緣，避免浮點誤差產生黑邊。
+- letterbox 仍保留超出範圍寫黑／中性 UV 的行為；CPU fallback 使用相同輸出交集裁切。
+- 本地只檢查 Shader 原始碼；未編譯 Metal、未跑 CI、未實機驗證。
+
 ## 2026.12.09 接入 standardFill 的 rotator 裁切（GMT+8）
 
 - `RPVideoRotatorNV12BatchQueueOptimized` 新增 `fillsCanvas`；`standardFill` 使用 `max` scale 與負 offset 裁切填滿，letterbox 仍使用 `min` scale。

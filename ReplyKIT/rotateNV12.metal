@@ -14,6 +14,7 @@ struct Params {
     float halfW, halfH;
     float uniformScale;
     float offsetX, offsetY;
+    uint fillsCanvas;
 };
 
 struct OverlayCompositeParams {
@@ -110,6 +111,14 @@ inline float2 mapDstToSrc(
     return R * (p - rotCenter) + srcCenter;
 }
 
+inline bool sourceOutside(float2 src, float w, float h) {
+    return src.x < 0.0f || src.x > w - 1.0f || src.y < 0.0f || src.y > h - 1.0f;
+}
+
+inline float2 clampSource(float2 src, float w, float h) {
+    return clamp(src, float2(0.0f), float2(w - 1.0f, h - 1.0f));
+}
+
 inline float3 rgbToYuv(float3 rgb) {
     float y = 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b;
     float u = -0.168736 * rgb.r - 0.331264 * rgb.g + 0.5 * rgb.b + 0.5;
@@ -202,17 +211,16 @@ kernel void rotateNV12_bilinear(
     float2 dst = float2(gid) + 0.5f;
     float2 src = mapDstToSrc(dst, params);
 
-    float srcXf = src.x;
-    float srcYf = src.y;
+    bool outside = sourceOutside(src, float(W), float(H));
+    float2 sampleSrc = (params.fillsCanvas != 0u) ? clampSource(src, float(W), float(H)) : src;
 
     // --- Y bilinear ---
-    if (srcXf < 0.0f || srcXf > float(W - 1) ||
-        srcYf < 0.0f || srcYf > float(H - 1)) {
+    if (outside && params.fillsCanvas == 0u) {
         dstY.write(half(0.0), gid);
     } else {
         half yVal = srcY.sample(
             linearClampSampler,
-            float2(srcXf / float(W), srcYf / float(H))
+            float2(sampleSrc.x / float(W), sampleSrc.y / float(H))
         ).x;
         dstY.write(yVal, gid);
     }
@@ -221,11 +229,10 @@ kernel void rotateNV12_bilinear(
     if (((gid.x & 1u) == 0u) && ((gid.y & 1u) == 0u)) {
         uint2 uvPos = uint2(gid.x >> 1, gid.y >> 1);
 
-        if (src.x < 0.0f || src.x > float(W - 1) ||
-            src.y < 0.0f || src.y > float(H - 1)) {
+        if (outside && params.fillsCanvas == 0u) {
             dstUV.write(half4(0.5h, 0.5h, 0.0h, 1.0h), uvPos);
         } else {
-            float2 uvSrc = src * 0.5f;
+            float2 uvSrc = sampleSrc * 0.5f;
             float2 uvClamped = clamp(uvSrc, 0.0f, float2(params.halfW - 1.0f, params.halfH - 1.0f));
             float2 uvNorm = (uvClamped + 0.5f) / float2(params.halfW, params.halfH);
             half2 uvVal = srcUV.sample(linearClampSampler, uvNorm).rg;
@@ -257,17 +264,16 @@ kernel void rotateNV12_bicubic(
     float2 dst = float2(gid) + 0.5f;
     float2 src = mapDstToSrc(dst, params);
 
-    float srcXf = src.x;
-    float srcYf = src.y;
+    bool outside = sourceOutside(src, float(W), float(H));
+    float2 sampleSrc = (params.fillsCanvas != 0u) ? clampSource(src, float(W), float(H)) : src;
 
     // --- Y bicubic ---
-    if (srcXf < 0.0f || srcXf > float(W - 1) ||
-        srcYf < 0.0f || srcYf > float(H - 1)) {
+    if (outside && params.fillsCanvas == 0u) {
         dstY.write(half(0.0), gid);
     } else {
         float yF = bicubicSampleY_16tap(
             srcY,
-            float2(srcXf, srcYf),
+            sampleSrc,
             float2(srcY.get_width(), srcY.get_height())
         );
         dstY.write(half(yF), gid);
@@ -277,11 +283,10 @@ kernel void rotateNV12_bicubic(
     if (((gid.x & 1u) == 0u) && ((gid.y & 1u) == 0u)) {
         uint2 uvPos = uint2(gid.x >> 1, gid.y >> 1);
 
-        if (src.x < 0.0f || src.x > float(W - 1) ||
-            src.y < 0.0f || src.y > float(H - 1)) {
+        if (outside && params.fillsCanvas == 0u) {
             dstUV.write(half4(0.5h, 0.5h, 0.0h, 1.0h), uvPos);
         } else {
-            float2 uvSrc = src * 0.5f;
+            float2 uvSrc = sampleSrc * 0.5f;
             float2 uvClamped = clamp(uvSrc, 0.0f, float2(params.halfW - 1.0f, params.halfH - 1.0f));
 
             float2 uvF = bicubicSampleUV_16tap(
