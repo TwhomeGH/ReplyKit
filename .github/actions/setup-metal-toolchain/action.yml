@@ -1,20 +1,16 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-action.json
 name: Setup Metal Toolchain
-description: 還原快取的 Metal Toolchain DMG 並匯入 Xcode；沒有快取時只下載一次。
+description: 先檢查 runner 是否已有可用的 Metal Toolchain；沒有時才還原快取或下載。
 
 # Xcode 26 起 Metal 編譯器是額外元件（約 700 MB）。`xcodebuild -downloadComponent`
 # 預設會下載並安裝；這裡用官方的 `-exportPath`／`-importComponent` 拆成
 # 「下載一次、之後從 Actions cache 匯入」，避免每個 CI job 重抓。
+#
+# 順序刻意是 Probe → Resolve Xcode → Cache：runner image 已預裝時直接使用，
+# 不查 Xcode 版本、也不執行任何 cache restore。
 runs:
   using: composite
   steps:
-    - name: Resolve Xcode version
-      id: xcode
-      shell: bash
-      run: |
-        set -euo pipefail
-        version="$(xcodebuild -version | sed -n '1s/ /-/p')"
-        echo "version=${version}" >> "$GITHUB_OUTPUT"
-
     - name: Probe existing Metal Toolchain
       id: probe
       shell: bash
@@ -30,13 +26,26 @@ runs:
           echo "Metal Toolchain not available; will restore cache or download"
         fi
 
+    - name: Resolve Xcode version
+      id: xcode
+      if: steps.probe.outputs.available != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        info="$(xcodebuild -version)"
+        version="$(printf '%s\n' "$info" | sed -n '1s/^Xcode //p' | tr ' ' '-')"
+        build="$(printf '%s\n' "$info" | sed -n '2s/^Build version //p' | tr ' ' '-')"
+        echo "version=${version:-unknown}" >> "$GITHUB_OUTPUT"
+        echo "build=${build:-unknown}" >> "$GITHUB_OUTPUT"
+
     - name: Restore Metal Toolchain cache
       id: cache
       if: steps.probe.outputs.available != 'true'
       uses: actions/cache@v4
       with:
         path: ${{ runner.temp }}/metal-toolchain
-        key: metal-toolchain-${{ runner.os }}-${{ steps.xcode.outputs.version }}-v1
+        # v2：含 runner.arch 與 Xcode build；格式或 toolchain 版本改變時手動遞增。
+        key: metal-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ steps.xcode.outputs.build }}-v2
 
     - name: Import or download Metal Toolchain
       if: steps.probe.outputs.available != 'true'

@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.09 Metal Toolchain probe-first 與 cache key 修正（GMT+8）
+
+- `setup-metal-toolchain` 的 `Probe existing Metal Toolchain` 移到最前面；toolchain 已預裝時直接使用，不再先執行 `xcodebuild -version`，也不執行 cache restore。
+- `Resolve Xcode version` 改為 probe 失敗才執行，並輸出 Xcode build；cache key 加入 `runner.arch` 與 Xcode build，避免 arm64／x86_64 或不同 build 共用舊 cache。
+- cache key 版本由 `v1` 升為 `v2`，並註明格式或 toolchain 版本改變時要手動遞增。
+- 這次只改 composite action；尚未 push 或觸發 CI。
+
 ## 2026.12.08 20:23 ReplayKit 自動編碼尺寸（GMT+8）
 
 - 自動模式先套用碼率／編碼設定，再由有效首幀解析尺寸；設定完成前略過影片，不建立影格等待佇列，避免輸出預設 854×480。
