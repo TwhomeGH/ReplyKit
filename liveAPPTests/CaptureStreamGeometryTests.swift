@@ -65,7 +65,7 @@ struct CaptureStreamGeometryTests {
         #expect(geometry.outputSource == .nativeSource)
     }
 
-    @Test func invalidSizesFallBackAndOddValuesRoundDown() {
+    @Test func oddValidOutputRoundsDownAndRemainsExplicitOutput() {
         let geometry = CaptureStreamGeometry.resolve(
             output: CGSize(width: 1921, height: 1081),
             intermediate: nil,
@@ -77,6 +77,21 @@ struct CaptureStreamGeometryTests {
         #expect(geometry.encoderSize == CGSize(width: 1920, height: 1080))
         #expect(geometry.captureBufferSize == CGSize(width: 1080, height: 1920))
         #expect(geometry.orientation == .landscape)
+        #expect(geometry.outputSource == .explicitOutput)
+    }
+
+    @Test func invalidOutputFallsBackWithoutUsingIntermediateSize() {
+        let geometry = CaptureStreamGeometry.resolve(
+            output: CGSize(width: 1920, height: 0),
+            intermediate: CGSize(width: 1552, height: 1080),
+            source: nil,
+            rotation: .right,
+            fixedCanvas: nil,
+            fallback: CGSize(width: 1280, height: 720))
+
+        #expect(geometry.encoderSize == CGSize(width: 1280, height: 720))
+        #expect(geometry.captureBufferSize == CGSize(width: 720, height: 1280))
+        #expect(geometry.intermediateSize == CGSize(width: 1552, height: 1080))
         #expect(geometry.outputSource == .fallback)
     }
 
