@@ -510,4 +510,4 @@ API 遷移屬後續技術評估，不作為以上功能完成的條件；需要�
 - [x] CI 測試 IPA 串接：`unit-tests.yml` 手動勾選 `package_test_ipa`，測試成功後呼叫可重用的 `branch-archive.yml`；PR／push 不自動執行；尚未 push／CI 驗證。
 - [x] 預設影片碼率統一：UI、Socket、RPConfig 與編碼 fallback 共用 `StreamBitrateDefaults.defaultVideoBitrate=6000 kbps`；尚未 push／CI／實機驗證。
 - [x] ReplayKit 輸出畫布政策：`StreamFramePolicy` 移入 SharedCapture，Socket 傳遞 `streamFramePolicy`，一般模式固定 1920x1080；尚未 push／CI／實機驗證。
-- [x] `CaptureStreamGeometry` 擴充 `outputSource`／`fillsCanvas`，AD 不再作最終輸出；尚未接入所有 adapter、未 push／CI。
+- [x] `CaptureStreamGeometry` 擴充 `outputSource`／`fillsCanvas`，並收斂 ReplayKit／SCK 的幾何消費端；AD 不再作最終輸出；`standardFill` 裁切仍待接入。

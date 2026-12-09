@@ -41,9 +41,11 @@ actor FrameProcessorActor {
     private var gpuRotator: RPVideoRotatorNV12BatchQueueOptimized?
     private var cpuRotator: RPVideoRotatorCPU_NV12?
     private var lastKey: (useBic: Bool, dstW: Int, dstH: Int, outW: Int, outH: Int, rotateOriginal: Bool)?
-    /// 由 SampleHandler 依 StreamFramePolicy 指定的輸出畫布；0 表示沿用 RPConfig OD。
+    /// 由 SampleHandler 依 CaptureStreamGeometry 指定的輸出畫布與中間尺寸。
     private var rotatorOutWidth = 0
     private var rotatorOutHeight = 0
+    private var rotatorAdWidth = 0
+    private var rotatorAdHeight = 0
     private let sendlog: (String) -> Void
     private var debug: Bool
     private var onPermanentFailure: (@Sendable () -> Void)?
@@ -278,10 +280,10 @@ actor FrameProcessorActor {
     private func getOrCreateGpuRotator() async -> RPVideoRotatorNV12BatchQueueOptimized? {
         let key = (
             useBic: RPConfig.shared.state.useBic,
-            dstW: RPConfig.shared.state.ADWidth,
-            dstH: RPConfig.shared.state.ADHeight,
-            outW: rotatorOutWidth > 0 ? rotatorOutWidth : RPConfig.shared.state.ODWidth,
-            outH: rotatorOutHeight > 0 ? rotatorOutHeight : RPConfig.shared.state.ODHeight,
+            dstW: rotatorAdWidth,
+            dstH: rotatorAdHeight,
+            outW: rotatorOutWidth,
+            outH: rotatorOutHeight,
             rotateOriginal: RPConfig.shared.state.RotateOriginal
         )
         if let r = gpuRotator, let last = lastKey, last == key {
@@ -306,8 +308,10 @@ actor FrameProcessorActor {
     ) async -> CMSampleBuffer? {
         if cpuRotator == nil {
             cpuRotator = RPVideoRotatorCPU_NV12()
-            cpuRotator?.OutWW = rotatorOutWidth > 0 ? rotatorOutWidth : RPConfig.shared.state.ODWidth
-            cpuRotator?.OutHH = rotatorOutHeight > 0 ? rotatorOutHeight : RPConfig.shared.state.ODHeight
+            cpuRotator?.dstWW = rotatorAdWidth
+            cpuRotator?.dstHH = rotatorAdHeight
+            cpuRotator?.OutWW = rotatorOutWidth
+            cpuRotator?.OutHH = rotatorOutHeight
             cpuRotator?.debug = debug
         }
         guard let sb = wrapAsSampleBuffer(imageBuffer: imageBuffer, originalTime: originalTime),
@@ -382,6 +386,8 @@ actor FrameProcessorActor {
         //    mutable var —— 直接寫只會改到「即將被 cleanup 丟棄的舊實例」，同時造成
         //    與 frame preamble 讀取之間的 data race。
         //    CPU fallback 的 rotator 是長壽實例、無 key 重建機制，仍需要直接更新。
+        rotatorAdWidth = adWidth
+        rotatorAdHeight = adHeight
         rotatorOutWidth = outWidth
         rotatorOutHeight = outHeight
         cpuRotator?.dstWW = adWidth

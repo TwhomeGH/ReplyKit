@@ -7,7 +7,8 @@
 | App Group / Socket 欄位 | Extension 狀態 | 用途 |
 | --- | --- | --- |
 | `dstW` / `dstH` | `ADWidth` / `ADHeight` | GPU 旋轉/縮放的中間處理尺寸 |
-| `odstW` / `odstH` | `ODWidth` / `ODHeight` | 最終畫布尺寸，也是 encoder `videoSize` 優先套用的輸出解析度 |
+| `odstW` / `odstH` | `ODWidth` / `ODHeight` | 明確指定的最終畫布；政策未固定時才作為 encoder 輸出 |
+| `streamFramePolicy` | `streamFramePolicy` | 輸出畫布政策（`standard`／`standardFill`／`native`） |
 
 `dstW` / `dstH` 可以依照 ReplayKit 原始畫面比例或裝置特性設成非標準 16:9。  
 `odstW` / `odstH` 才是 RTMP metadata、VideoToolbox encoder 與最終輸出影片應該呈現的尺寸。
@@ -16,18 +17,19 @@
 
 ### Encoder
 
-ReplayKit 的 encoder `videoSize` 以 `odstW` / `odstH` 優先；ScreenCaptureKit 若有 `StreamFramePolicy` 固定畫布則以政策優先（實際順序見下方「共用幾何」）：
+ReplayKit 與 ScreenCaptureKit 的 encoder `videoSize` 都使用同一份 `CaptureStreamGeometry`，不再各自判斷：
 
-1. `odstW > 0 && odstH > 0` 時，輸出尺寸使用 OD。
-2. OD 沒有成對有效時，才 fallback 到 `dstW` / `dstH`。
-3. OD 或 AD 都必須寬高成對有效，不可混用 `ODWidth + ADHeight` 或 `ADWidth + ODHeight`。
+1. `StreamFramePolicy` 的固定畫布優先；`standard`／`standardFill` 為 1920×1080。
+2. 沒有固定畫布時，才使用成對有效的 OD。
+3. AD 只作 GPU 中間處理，**不再 fallback 成 encoder 輸出**。
+4. OD 或 AD 都必須寬高成對有效，不可混用 `ODWidth + ADHeight` 或 `ADWidth + ODHeight`。
 
 ### GPU Rotator
 
 GPU rotator 同時接收兩組尺寸：
 
 - `dstWW` / `dstHH`：GPU 中間處理尺寸，來源是 AD。
-- `OutWW` / `OutHH`：最終畫布尺寸，來源是 OD。
+- `OutWW` / `OutHH`：最終畫布尺寸，來源是 `CaptureStreamGeometry.encoderSize`。
 
 runtime 更新時必須同時刷新 AD 與 OD，避免 encoder 已經切到新畫布，但 rotator 還停在舊處理尺寸。
 
@@ -44,8 +46,9 @@ runtime 更新時必須同時刷新 AD 與 OD，避免 encoder 已經切到新�
 
 - 更新 `ADWidth` / `ADHeight`
 - 更新 `ODWidth` / `ODHeight`
+- 以 `CaptureStreamGeometry` 解析最終畫布
 - 更新 encoder `videoSize`
-- 更新 rotator 的 AD / OD 尺寸
+- 更新 rotator 的中間尺寸與輸出畫布
 
 這樣可以避免 `OutW` 先到、`OutH` 後到時產生 `(新寬度, 舊高度)` 的暫態解析度。
 
@@ -55,7 +58,7 @@ runtime 更新時必須同時刷新 AD 與 OD，避免 encoder 已經切到新�
 
 1. `broadcastStarted` 建立 socket 並請求 RTMP batch。
 2. `SocketClient.applyRTMP()` 將 `dstW` / `dstH` / `odstW` / `odstH` 寫入 `RPConfig.shared.state`。
-3. `configureVideo_init()` 在 publish 前先用 OD 優先規則套用 encoder `videoSize`。
+3. `configureVideo_init()` 在 publish 前用 `CaptureStreamGeometry` 套用 encoder `videoSize`。
 4. 第一幀到來時，只用 `needsReplayKitDimensionReport` 回報 ReplayKit 原始尺寸，不重新套用 encoder。
 
 注意：`applyRTMP()` 不應送出 `VideoReconfig`。開播前設定已經完整同步並在 `configureVideo_init()` 套用；若第一幀路徑再重配，就可能把 AD `1552x1080` 反餵成 `1080x1552` 覆蓋正確的 OD `1920x1080`。
@@ -75,10 +78,12 @@ runtime 更新時必須同時刷新 AD 與 OD，避免 encoder 已經切到新�
 
 `SharedCapture/StreamGeometry.swift` 是 ReplayKit 與 ScreenCaptureKit 共用的尺寸決策：
 
-- `encoderSize`／`overlayCanvas`：最終畫布，優先序為固定政策畫布 → OD → AD → 旋轉後來源 → fallback。
+- `encoderSize`／`overlayCanvas`：最終畫布，優先序為固定政策畫布 → 明確 OD → 旋轉後來源 → fallback。
 - `captureBufferSize`：只在 90／270 度時轉置最終畫布；不再影響 encoder 尺寸。
-- `intermediateSize`：AD；保留給 GPU rotator，不由旋轉改寫。
+- `intermediateSize`：AD；只保留給 GPU rotator，不由旋轉改寫，也不參與最終輸出。
 - `rotation`：0／90／180／270，決定 mixer 方向與 capture 轉置；不要再用 `default` 猜測交換。
+- `outputSource`：標示輸出是 `policy`／`explicitOutput`／`nativeSource`／`fallback`。
+- `fillsCanvas`：目前只描述 fill 語意；ReplayKit rotator 的裁切填滿尚未接入。
 - 只改 OD 時，應只更新 encoder／overlay／rotator 輸出，不能改 AD 或 capture；這是後續 `outputOnly` transition 的界線。
 
 ## 後端差異

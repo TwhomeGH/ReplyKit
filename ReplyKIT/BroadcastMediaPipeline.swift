@@ -54,53 +54,34 @@ final class BroadcastMediaPipeline: @unchecked Sendable {
         await host.rtmpStream.setVideoInputBufferLimits(bytes: inputBuffer.budgetBytes,
                                                   duration: inputBuffer.duration)
 
-        // 在 frame 到來前先用 socket 配置設定 encoder video size。
-        // OD/odst 是最終畫布輸出；AD/dst 只作為 GPU 中間處理尺寸。
-        var encoderW: Int
-        var encoderH: Int
-        if RPConfig.shared.state.ODWidth > 0 && RPConfig.shared.state.ODHeight > 0 {
-            encoderW = RPConfig.shared.state.ODWidth
-            encoderH = RPConfig.shared.state.ODHeight
-        } else if RPConfig.shared.state.ADWidth > 0 && RPConfig.shared.state.ADHeight > 0 {
-            encoderW = RPConfig.shared.state.ADWidth
-            encoderH = RPConfig.shared.state.ADHeight
-        } else if let fixedCanvas = (StreamFramePolicy(rawValue: RPConfig.shared.state.streamFramePolicy)
-            ?? .standard).fixedCanvas {
-            encoderW = Int(fixedCanvas.width)
-            encoderH = Int(fixedCanvas.height)
-        } else if RPConfig.shared.enableSocketLog {
-            encoderW = 0
-            encoderH = 0
-            sendlog(message: "socket 模式未取得尺寸，跳過 App Group fallback")
-        } else {
-            // fallback: 讀取 App Group 中上次設定的值
-            let outW = SharedDefaults.group?.integer(forKey: "odstW") ?? 0
-            let outH = SharedDefaults.group?.integer(forKey: "odstH") ?? 0
-            if outW > 0 && outH > 0 {
-                encoderW = outW
-                encoderH = outH
-            } else {
-                encoderW = SharedDefaults.group?.integer(forKey: "dstW") ?? 0
-                encoderH = SharedDefaults.group?.integer(forKey: "dstH") ?? 0
-            }
-            if encoderW > 0 && encoderH > 0 {
-                sendlog(message: "使用 UserDefaults fallback encoder: \(encoderW)x\(encoderH)")
-            }
-        }
+        // 在 frame 到來前先用同一份幾何 plan 決定 encoder canvas。
+        // 政策固定畫布優先；OD 是明確覆寫；AD 只作中間處理，不再變成輸出。
+        let state = RPConfig.shared.state
+        let policy = StreamFramePolicy(rawValue: state.streamFramePolicy) ?? .standard
+        let geometry = CaptureStreamGeometry.resolve(
+            output: CGSize(width: state.ODWidth, height: state.ODHeight),
+            intermediate: CGSize(width: state.ADWidth, height: state.ADHeight),
+            source: nil,
+            rotation: CaptureStreamRotation(rawValue: state.Rotate) ?? .none,
+            fixedCanvas: policy.fixedCanvas,
+            fallback: StreamFramePolicy.standardCanvas,
+            fillsCanvas: policy.fillsCanvas)
 
-        if encoderW > 0 && encoderH > 0 {
-            guard await host.applyAllVideoSettings(width: encoderW, height: encoderH, stream: nil, setSize: true) else {
-                host.stopBroadcastWithError("影片編碼設定失敗")
-                return
-            }
-            sendlog(message: "預設影片尺寸: \(encoderW)x\(encoderH)")
-        } else {
-            // 碼率／編碼等設定仍須套用，尺寸留待首幀，不輸出預設 854×480。
+        if geometry.outputSource == .fallback, policy == .native {
+            // native 且尚無來源：先套用碼率／編碼設定，尺寸留待首幀。
             guard await host.applyAllVideoSettings(width: 0, height: 0, stream: nil, setSize: false) else {
                 host.stopBroadcastWithError("影片編碼設定失敗")
                 return
             }
-            sendlog(message: "[ReplayVideoConfiguration] stage=awaitingSource mode=auto")
+            sendlog(message: "[ReplayVideoConfiguration] stage=awaitingSource mode=native")
+        } else {
+            let encoderW = Int(geometry.encoderSize.width)
+            let encoderH = Int(geometry.encoderSize.height)
+            guard await host.applyAllVideoSettings(width: encoderW, height: encoderH, stream: nil, setSize: true) else {
+                host.stopBroadcastWithError("影片編碼設定失敗")
+                return
+            }
+            sendlog(message: "預設影片尺寸: \(encoderW)x\(encoderH) source=\(geometry.outputSource.rawValue) policy=\(policy.rawValue)")
         }
 
     }

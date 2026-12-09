@@ -1,11 +1,20 @@
 # 變更歷史
 
+## 2026.12.09 收斂 ReplayKit 的幾何消費端（GMT+8）
+
+- `BroadcastMediaPipeline.configureVideo_init` 不再自行依 OD／AD 選 encoder，改由 `CaptureStreamGeometry` 一次解析。
+- `SampleHandler.applyVideoDimensions` 只更新輸入狀態，輸出畫布交給 geometry；AD 不再成為 encoder 輸出。
+- `FrameProcessorActor` 的 rotator AD／輸出尺寸改由 `updateRotatorDimensions` 傳入，不再直接讀 `RPConfig` 的 OD／AD。
+- `DWidth`／`DHeight` 由 geometry 的最終輸出更新；`resolvedStreamGeometry` 的 fallback 固定為 1920×1080，避免 AD 透過舊 `DWidth` 回流。
+- 文件 `Docs/video-dimensions.md` 同步改寫；`standardFill` 的 rotator 裁切填滿仍未接入。
+- 本地 `swiftc -parse`、scoped diagnostics 與 Markdown 檢查通過；未 push、未跑 CI、未實機驗證。
+
 ## 2026.12.09 擴充 CaptureStreamGeometry 的輸出來源與 fill 語意（GMT+8）
 
 - `CaptureStreamGeometry` 新增 `outputSource`（policy／explicitOutput／nativeSource／fallback）與 `fillsCanvas`。
 - 統一目前解析順序：政策固定畫布 → 明確 OD → 旋轉後來源 → fallback。
 - AD 只保留在 `intermediateSize`，不再成為 encoder 最終輸出；避免舊 GPU 中間尺寸被誤當成輸出。
-- `CaptureStreamGeometryTests` 補上來源、AD 不再輸出與 fill 語意測試；尚未改 UI、rotator fill 與各 adapter 的消費端。
+- `CaptureStreamGeometryTests` 補上來源、AD 不再輸出與 fill 語意測試；消費端已於同批後續收斂。
 - 本地 `swiftc -parse` 通過；`swiftc -typecheck` 因 Windows 無 CoreGraphics 無法執行；未 push、未跑 CI。
 
 ## 2026.12.09 讓 ReplayKit 套用輸出畫布政策（GMT+8）

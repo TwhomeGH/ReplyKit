@@ -245,33 +245,21 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     }
 
     func applyVideoDimensions(trigger: String) async {
-        guard let dims = await reloadVideoDimensions(trigger: trigger) else {
-            sendlog(message: "\(trigger) 跳過: socket 尺寸未完整回傳")
+        // 尺寸事件只更新輸入狀態；輸出畫布一律交給同一份 geometry plan。
+        // 政策固定畫布優先，OD 是明確覆寫，AD 不再成為 encoder 輸出。
+        let dims = await reloadVideoDimensions(trigger: trigger)
+        let geometry = resolvedStreamGeometry()
+        guard geometry.outputSource != .fallback else {
+            let ad = dims.map { "\($0.adWidth)x\($0.adHeight)" } ?? "unknown"
+            let od = dims.map { "\($0.outWidth)x\($0.outHeight)" } ?? "unknown"
+            sendlog(message: "\(trigger) 跳過: policy=\(StreamFramePolicy.current.rawValue) AD=\(ad) OD=\(od) 無有效輸出尺寸")
             return
         }
 
-        let encoderWidth: Int
-        let encoderHeight: Int
-        if dims.outWidth > 0 && dims.outHeight > 0 {
-            encoderWidth = dims.outWidth
-            encoderHeight = dims.outHeight
-        } else if dims.adWidth > 0 && dims.adHeight > 0 {
-            encoderWidth = dims.adWidth
-            encoderHeight = dims.adHeight
-        } else {
-            sendlog(message: "\(trigger) 跳過: AD=\(dims.adWidth)x\(dims.adHeight) OD=\(dims.outWidth)x\(dims.outHeight) 無有效尺寸")
-            return
-        }
-
-        videoProcessor?.updateRotatorDimensions(
-            adWidth: dims.adWidth,
-            adHeight: dims.adHeight,
-            outWidth: dims.outWidth,
-            outHeight: dims.outHeight
-        )
-
+        let encoderWidth = Int(geometry.encoderSize.width)
+        let encoderHeight = Int(geometry.encoderSize.height)
         await applyAllVideoSettings(width: encoderWidth, height: encoderHeight)
-        sendlog(message: "\(trigger): encoder=\(encoderWidth)x\(encoderHeight) AD=\(dims.adWidth)x\(dims.adHeight) OD=\(dims.outWidth)x\(dims.outHeight)")
+        sendlog(message: "\(trigger): encoder=\(encoderWidth)x\(encoderHeight) source=\(geometry.outputSource.rawValue) AD=\(Int(geometry.intermediateSize?.width ?? 0))x\(Int(geometry.intermediateSize?.height ?? 0))")
     }
 
     actor FrameState {
@@ -419,20 +407,10 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         sendlog(message: "[旋轉時間軸] updateVideoOrientation device:\(orientation.rawValue) av:\(avOrientation.rawValue)")
 
         var videoSettings = await rtmpStream.videoSettings
-        var size = videoSettings.videoSize
-
+        let geometry = resolvedStreamGeometry()
+        let size = geometry.encoderSize
 
         let newSize:CGSize
-
-        if ODWidth > 0 && ODHeight > 0 {
-            sendlog(message: "[旋轉時間軸] 畫布設定寬高：\(ODWidth) x \(ODHeight)")
-            size.width = CGFloat(ODHeight)
-            size.height = CGFloat(ODWidth)
-        }else if ADWidth > 0 && ADHeight > 0 {
-            sendlog(message: "[旋轉時間軸] 用戶設定目標寬高：\(ADWidth) x \(ADHeight)")
-            size.width = CGFloat(ADHeight)
-            size.height = CGFloat(ADWidth)
-        }
 
         switch avOrientation {
         case .portrait, .portraitUpsideDown:
@@ -557,17 +535,11 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         ODWidth = RPConfig.shared.state.ODWidth
         ODHeight = RPConfig.shared.state.ODHeight
 
-        if ODWidth > 0 && ODHeight > 0 {
-            DWidth = ODWidth
-            DHeight = ODHeight
+        let geometry = resolvedStreamGeometry()
+        DWidth = Int(geometry.encoderSize.width)
+        DHeight = Int(geometry.encoderSize.height)
 
-        } else if ADWidth > 0 && ADHeight > 0 {
-            DWidth = ADWidth
-            DHeight = ADHeight
-        }
-
-
-        sendlog(message:"ADWH:\(ADWidth)x\(ADHeight) ODWH:\(ODWidth)x\(ODHeight)")
+        sendlog(message:"ADWH:\(ADWidth)x\(ADHeight) ODWH:\(ODWidth)x\(ODHeight) output:\(DWidth)x\(DHeight) source=\(geometry.outputSource.rawValue)")
 
 
         // MARK: Volume
@@ -708,7 +680,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
             source: source,
             rotation: CaptureStreamRotation(rawValue: state.Rotate) ?? .none,
             fixedCanvas: (StreamFramePolicy(rawValue: state.streamFramePolicy) ?? .standard).fixedCanvas,
-            fallback: CGSize(width: max(2, DWidth), height: max(2, DHeight)))
+            fallback: StreamFramePolicy.standardCanvas)
     }
 
     
