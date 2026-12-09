@@ -40,7 +40,17 @@ actor FrameProcessorActor {
     private var lastProcessingPath = "waiting"
     private var gpuRotator: RPVideoRotatorNV12BatchQueueOptimized?
     private var cpuRotator: RPVideoRotatorCPU_NV12?
-    private var lastKey: (useBic: Bool, dstW: Int, dstH: Int, outW: Int, outH: Int, rotateOriginal: Bool, fillsCanvas: Bool)?
+    /// GPU rotator 重建 key；Swift 的 tuple == 只支援到 6 個元素，故用 struct。
+    private struct RotatorKey: Equatable {
+        let useBic: Bool
+        let dstW: Int
+        let dstH: Int
+        let outW: Int
+        let outH: Int
+        let rotateOriginal: Bool
+        let fillsCanvas: Bool
+    }
+    private var lastKey: RotatorKey?
     /// 由 SampleHandler 依 CaptureStreamGeometry 指定的輸出畫布與中間尺寸。
     private var rotatorOutWidth = 0
     private var rotatorOutHeight = 0
@@ -279,7 +289,7 @@ actor FrameProcessorActor {
     }
 
     private func getOrCreateGpuRotator() async -> RPVideoRotatorNV12BatchQueueOptimized? {
-        let key = (
+        let key = RotatorKey(
             useBic: RPConfig.shared.state.useBic,
             dstW: rotatorAdWidth,
             dstH: rotatorAdHeight,
