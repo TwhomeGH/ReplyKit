@@ -5,6 +5,7 @@
 - 新增 `SharedCapture/CaptureAudioRoutingPolicy.swift`，把 `mainTrack`／`outputFormatTrack` 的決策集中成純邏輯：`.microphoneWhenAvailable` 與 `.appTrack` 兩種偏好。
 - `CaptureMediaPipeline.audioSettings` 接受可選 `preference`，預設維持既有 mic 優先行為；ReplyKit 明確使用 `.appTrack`，行為不變但不再在 `configureAudio` 手動覆蓋。
 - 新增 `liveAPPTests/CaptureAudioRoutingPolicyTests.swift`，涵蓋 mic 存在／不存在與兩種時鐘偏好，共 5 個測試；其中一項驗證 ReplyKit 偏好下仍建立兩軌並固定 App 輸出格式。
+- 決策型別改用 `UInt8` 對齊 `AudioMixerSettings.mainTrack`／`outputFormatTrack`；原本用 `Int` 只通過語法解析，CI 型別檢查才抓到。
 - `swiftc -parse`、`swiftc -typecheck`（純政策）與 Markdown 檢查通過；未 push、未跑 CI、未實機驗證。
 
 ## 2026.12.09 ReplyKit 樣本處理加上 session ready 閘門（GMT+8）
