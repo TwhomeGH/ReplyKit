@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.09 ReplyKit media pipeline 抽取（GMT+8）
+
+- 新增 `ReplyKIT/BroadcastMediaPipeline.swift`，接管 `CaptureMediaPipeline`、`MediaMixer`、`audioProcessor`、`videoProcessor`、`volumeNotifier`、`streamStatus`。
+- `configureVideo_init`、`configureAudio`、`configureMediaMixer`、`initProcessors`、`rebuildAudio`、`rebuildVideo` 已從 `SampleHandler` 搬入 pipeline；`SampleHandler` 只保留代理屬性與 `processSampleBuffer` 路由。
+- `BroadcastMediaPipelineHost` 只暴露 `rtmpStream`、音量、`applyAllVideoSettings` 與停止直播；pipeline 以 weak host 避免循環持有。
+- `SampleHandler` 的 `mediaMixer`、processor、`processorsInitialized`、`didConfigureAudio` 改為 pipeline 代理；啟動順序沿用上一筆修正。
+- 本地 `swiftc -parse` 通過；未 push、未跑 CI、未實機驗證。
+
 ## 2026.12.09 ReplyKit RTMP session 初階抽取（GMT+8）
 
 - 新增 `ReplyKIT/BroadcastSession.swift`，接管 `RTMPConnection`／`RTMPStream` 建立、`startRTMP`、重連回呼與重連狀態。

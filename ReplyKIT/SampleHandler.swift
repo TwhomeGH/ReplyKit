@@ -53,10 +53,14 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     var rtmpKey:String?
 
 
-    var audioProcessor: AudioProcessor?
-    var videoProcessor: VideoFrameProcessor?
-
-    var streamStataus:MyStreamBitRateStrategy?
+    var audioProcessor: AudioProcessor? {
+        get { mediaPipeline.audioProcessor }
+        set { mediaPipeline.audioProcessor = newValue }
+    }
+    var videoProcessor: VideoFrameProcessor? {
+        get { mediaPipeline.videoProcessor }
+        set { mediaPipeline.videoProcessor = newValue }
+    }
 
     var volumeCheckTimer: Timer?
     private var lastRuntimeDebugConfigVersion = 0
@@ -64,7 +68,10 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     private var observersRegistered = false
     private var registeredEvents: [String] = []
 
-    var volumeNotifier : VolumeNotifier?
+    var volumeNotifier: VolumeNotifier? {
+        get { mediaPipeline.volumeNotifier }
+        set { mediaPipeline.volumeNotifier = newValue }
+    }
 
 
 
@@ -102,9 +109,9 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
 
     // MARK: 全局 MediaMixer
-    private let capturePipeline = CaptureMediaPipeline()
+    private lazy var mediaPipeline = BroadcastMediaPipeline(host: self)
     private var captureLease: CaptureLease?
-    var mediaMixer: MediaMixer { capturePipeline.mixer }
+    var mediaMixer: MediaMixer { mediaPipeline.mixer }
 
 
 
@@ -119,10 +126,10 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
     private var isSessionReady = false
     private lazy var session = BroadcastSession(host: self)
-    private var appVolume: Float = 1.0
-    private var micVolume: Float = 1.0
-    private var appAddVolume: Float = 1.0
-    private var micAddVolume: Float = 1.0
+    var appVolume: Float = 1.0
+    var micVolume: Float = 1.0
+    var appAddVolume: Float = 1.0
+    var micAddVolume: Float = 1.0
 
     // MARK: 推流物件 RTMP
     private var streamDiagnosticsProbe: StreamDiagnosticsProbe?
@@ -466,7 +473,10 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
 
     var isStopping = false
-    var processorsInitialized = false
+    var processorsInitialized: Bool {
+        get { mediaPipeline.processorsInitialized }
+        set { mediaPipeline.processorsInitialized = newValue }
+    }
 
     func stopBroadcastWithError(_ message: String) {
 
@@ -693,206 +703,20 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
             fallback: CGSize(width: max(2, DWidth), height: max(2, DHeight)))
     }
 
-    func configureVideo_init() async {
-        // Video settings
-
-
-
-        await mediaMixer.setSessionPreset(.inputPriority)
-
-        // Video mixer passthrough
-        var videoMixerSettings = await mediaMixer.videoMixerSettings
-        videoMixerSettings.mode = .passthrough
-
-
-        await mediaMixer.setVideoMixerSettings(videoMixerSettings)
-
-        // 初始 buffer count（auto mode 下 videoSize 變更時會自動重算）
-        let bufferPolicy = VideoBufferPolicy.resolve(
-            rawValue: RPConfig.shared.state.BufferCount)
-        await rtmpStream.setVideoInputBufferCounts(bufferPolicy.rawValue)
-        let inputBuffer = VideoInputBufferSettings.load(from: SharedDefaults.group, source: .replayKit)
-        await rtmpStream.setVideoInputBufferLimits(bytes: inputBuffer.budgetBytes,
-                                                  duration: inputBuffer.duration)
-
-        // 在 frame 到來前先用 socket 配置設定 encoder video size。
-        // OD/odst 是最終畫布輸出；AD/dst 只作為 GPU 中間處理尺寸。
-        var encoderW: Int
-        var encoderH: Int
-        if RPConfig.shared.state.ODWidth > 0 && RPConfig.shared.state.ODHeight > 0 {
-            encoderW = RPConfig.shared.state.ODWidth
-            encoderH = RPConfig.shared.state.ODHeight
-        } else if RPConfig.shared.state.ADWidth > 0 && RPConfig.shared.state.ADHeight > 0 {
-            encoderW = RPConfig.shared.state.ADWidth
-            encoderH = RPConfig.shared.state.ADHeight
-        } else if RPConfig.shared.enableSocketLog {
-            encoderW = 0
-            encoderH = 0
-            sendlog(message: "socket 模式未取得尺寸，跳過 App Group fallback")
-        } else {
-            // fallback: 讀取 App Group 中上次設定的值
-            let outW = SharedDefaults.group?.integer(forKey: "odstW") ?? 0
-            let outH = SharedDefaults.group?.integer(forKey: "odstH") ?? 0
-            if outW > 0 && outH > 0 {
-                encoderW = outW
-                encoderH = outH
-            } else {
-                encoderW = SharedDefaults.group?.integer(forKey: "dstW") ?? 0
-                encoderH = SharedDefaults.group?.integer(forKey: "dstH") ?? 0
-            }
-            if encoderW > 0 && encoderH > 0 {
-                sendlog(message: "使用 UserDefaults fallback encoder: \(encoderW)x\(encoderH)")
-            }
-        }
-
-        if encoderW > 0 && encoderH > 0 {
-            guard await applyAllVideoSettings(width: encoderW, height: encoderH) else {
-                stopBroadcastWithError("影片編碼設定失敗")
-                return
-            }
-            sendlog(message: "預設影片尺寸: \(encoderW)x\(encoderH)")
-        } else {
-            // 碼率／編碼等設定仍須套用，尺寸留待首幀，不輸出預設 854×480。
-            guard await applyAllVideoSettings(width: 0, height: 0, setSize: false) else {
-                stopBroadcastWithError("影片編碼設定失敗")
-                return
-            }
-            sendlog(message: "[ReplayVideoConfiguration] stage=awaitingSource mode=auto")
-        }
-
-    }
-    func configureAudio() async {
-        // Audio settings
-        var audioSettings = CaptureMediaPipeline.audioSettings(
-            from: await mediaMixer.audioMixerSettings, microphone: true)
-
-        // App 軌同時作為混音時鐘與輸出格式；mic 關閉時不會再讓 App 變成非主軌而失去輸出。
-        audioSettings.mainTrack = 0
-        audioSettings.outputFormatTrack = 0
-
-        if RPConfig.shared.state.enableEchoFix {
-
-            audioSettings.isEchoCancellationEnabled = true // 使用原始啟用預設回音消除
-            audioSettings.echoCancellationReferenceTrack = 0   // app（track 0）
-
-            sendlog(message: "使用原始音訊 內建回音消除 Echo啟用")
-
-        }
-
-
-
-        var audioSet = await rtmpStream.audioSettings
-
-        // 開播時讀取共用偏好；自動維持 RTMP 建議值，固定選項只改碼率。
-        let audioBitrate = StreamAudioBitrate.load(from: SharedDefaults.group ?? .standard)
-        audioSet.bitRate = audioBitrate.resolve(recommended: AudioCodecSettings.recommendedRtmpBitrate)
-        audioSet.format = AudioCodecSettings.recommendedRtmpFormat
-
-        do {
-            try await rtmpStream.setAudioSettings(audioSet)
-            sendlog(message: "Audio設定已套用: format=\(audioSet.format.audioDescription) bitrate=\(audioSet.bitRate / 1000)kbps policy=\(audioBitrate.rawValue)")
-        } catch {
-            sendlog(message: "Audio設定套用失敗: \(error)")
-        }
-
-        await mediaMixer.setAudioMixerSettings(audioSettings)
-
-        // 初始值保留合法靜音；後續由串行同步器合併更新。
-        var initial = await mediaMixer.audioMixerSettings
-        initial.tracks[0]?.volume = Float(RPConfig.shared.state.AppVolume)
-        initial.tracks[1]?.volume = Float(RPConfig.shared.state.MicVolume)
-        await mediaMixer.setAudioMixerSettings(initial)
-
-
-
-    }
+    
+    
     // MARK: Video Setting
-    func configureMediaMixer() async {
-
-        streamStataus = MyStreamBitRateStrategy(
-            videoBitRate: RPConfig.shared.state.BitRate,
-            audioBitRate: (await rtmpStream.audioSettings).bitRate
-        )
-
-        await rtmpStream.setBitRateStrategy(streamStataus)
-
-        await mediaMixer.addOutput(rtmpStream)
-
-        didConfigureAudio = false
-
-    }
+    
 
 
    // MARK: Process
 
-    func initProcessors() {
-
-        volumeNotifier = VolumeNotifier()
-        sendlog(message: "[Init] volumeNotifier created")
-
-
-        audioProcessor = AudioProcessor(
-                mediaMixer: mediaMixer,
-                volumeNotifier: volumeNotifier!,
-                appAddVolume: appAddVolume,
-                micAddVolume: micAddVolume,
-                appVolume: appVolume,
-                micVolume: micVolume,
-                onAudioPage: RPConfig.shared.onAudioPage
-            )
-        sendlog(message: "[Init] audioProcessor created \(audioProcessor != nil)")
-
-            videoProcessor = VideoFrameProcessor(
-                mediaMixer: mediaMixer,
-                sendlog: { message in
-                    sendlog(message: message)
-                }
-            )
-        sendlog(message: "[Init] videoProcessor created \(videoProcessor != nil)")
+    
 
 
 
-
-
-
-
-    }
-
-
-
-    func rebuildAudio() {
-        guard let notifier = volumeNotifier else {
-            sendlog(message: "⚠️ rebuildAudio: volumeNotifier 為 nil，跳過重建")
-            return
-        }
-        audioProcessor?.cleanup()
-        audioProcessor = nil
-
-        audioProcessor = AudioProcessor(
-            mediaMixer: mediaMixer,
-            volumeNotifier: notifier,
-            appAddVolume: appAddVolume,
-            micAddVolume: micAddVolume,
-            appVolume: appVolume,
-            micVolume: micVolume,
-            onAudioPage: RPConfig.shared.onAudioPage
-        )
-        sendlog(message: "[Rebuild] audioProcessor 重建 \(audioProcessor != nil)")
-
-    }
-    func rebuildVideo() {
-        videoProcessor?.cleanup()
-        videoProcessor = nil
-
-        videoProcessor = VideoFrameProcessor(
-            mediaMixer: mediaMixer,
-            sendlog: { message in
-                sendlog(message: message)
-            }
-        )
-        sendlog(message: "[Rebuild] videoProcessor 重建 \(videoProcessor != nil)")
-
-    }
+    
+    
 
     // 統一「確保處理器存在且可用」的檢查與重建。
     // happy path：存在且 active → 直接處理。
@@ -929,7 +753,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         } else {
             sendlog(message: "[Video] ⚠️ videoProcessor 非 active (GPU 連續逾時)，觸發 rebuild")
         }
-        rebuildVideo()
+        mediaPipeline.rebuildVideo()
     }
 
     // AudioProcessor.isActive 恆為 true（無 GPU 逾時機制），故不存在「存在但 inactive」分支。
@@ -944,7 +768,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         lastlogTimeAudio = lastTimestamp.seconds
 
         sendlog(message: "[Audio] ⚠️ 進程不存在！ count:\(audioFrameCount)")
-        rebuildAudio()
+        mediaPipeline.rebuildAudio()
     }
 
 
@@ -1044,10 +868,10 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                 self.needVideoConfiguration = false
                 self.needsReplayKitDimensionReport = true
 
-                await self.configureVideo_init()
+                await self.mediaPipeline.configureVideo_init()
                 guard !self.isStopping else { return }
-                await self.configureAudio()
-                await self.configureMediaMixer()
+                await self.mediaPipeline.configureAudio()
+                await self.mediaPipeline.configureMediaMixer()
                 sendlog(message:"✅ MediaMixer 配置完成")
 
                 logger.info("✅ MediaMixer 配置完成")
@@ -1058,7 +882,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                 sendlog(message: "RTMP Publish 前 videoSize: \(Int(publishSize.width))x\(Int(publishSize.height))")
 
                 // Processor 必須在 mixer 啟動前建立，但不能在 mixer 啟動前開始處理影格。
-                self.initProcessors()
+                self.mediaPipeline.initProcessors()
                 SocketClient.shared.onPageStateChanged = { [weak self] key, value in
                     if key == "onAudioPage", let boolVal = value as? Bool {
                         RPConfig.shared.onAudioPage = boolVal
@@ -1182,7 +1006,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
             // video processor 只在真的失效時重建
             if videoProcessor == nil || videoProcessor?.isActive != true {
-                rebuildVideo()
+                mediaPipeline.rebuildVideo()
             }
         }
     }
@@ -1245,7 +1069,10 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
 
     // MARK: 內部已配置處理
-    private var didConfigureAudio = true
+    var didConfigureAudio: Bool {
+        get { mediaPipeline.didConfigureAudio }
+        set { mediaPipeline.didConfigureAudio = newValue }
+    }
 
 
     var ReplyKitW = 0
@@ -1505,7 +1332,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     }
 }
 
-extension SampleHandler: BroadcastEventHost, BroadcastSessionHost {}
+extension SampleHandler: BroadcastEventHost, BroadcastSessionHost, BroadcastMediaPipelineHost {}
 
 extension SampleHandler {
     func setSessionReady(_ ready: Bool) {
