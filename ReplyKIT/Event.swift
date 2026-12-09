@@ -702,6 +702,9 @@ final class RPConfig {
         var ODWidth : Int = 0
         var ODHeight : Int = 0
 
+        /// ReplayKit 與 ScreenCaptureKit 共用的輸出畫布政策。
+        var streamFramePolicy: String = StreamFramePolicy.standard.rawValue
+
         // 音訊處理
         var AppVolume : Double = 1.0
         var MicVolume : Double = 1.0
@@ -808,6 +811,7 @@ final class RPConfig {
                      ADHeight:Int? = nil,
                      ODWidth:Int? = nil,
                      ODHeight:Int? = nil,
+                     streamFramePolicy:String? = nil,
                       KeyFrameInterval:Int? = nil,
                       enableRTMPLog:Bool? = nil,
                       ) {
@@ -900,6 +904,11 @@ final class RPConfig {
                 self.state.ODHeight = ODHeight
 
                 sendlog(message:"輸出高度:\(String(describing: ODHeight))")
+            }
+
+            if let streamFramePolicy = streamFramePolicy {
+                self.state.streamFramePolicy = StreamFramePolicy(rawValue: streamFramePolicy)?.rawValue
+                    ?? StreamFramePolicy.standard.rawValue
             }
 
             if let KeyFrameInterval = KeyFrameInterval {
@@ -995,6 +1004,8 @@ final class RPConfig {
             // 控制輸出畫布寬高
             ODWidth:SharedDefaults.group?.integer(forKey: "odstW") ?? 0,
             ODHeight:SharedDefaults.group?.integer(forKey: "odstH") ?? 0,
+            streamFramePolicy: SharedDefaults.group?.string(forKey: StreamFramePolicy.storageKey)
+                ?? StreamFramePolicy.standard.rawValue,
             
             // 音訊音量
             AppVolume:(SharedDefaults.group?.object(forKey: "appVolume") as? Double) ?? 1.0,

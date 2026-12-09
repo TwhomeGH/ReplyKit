@@ -1,5 +1,14 @@
 # 變更歷史
 
+## 2026.12.09 讓 ReplayKit 套用輸出畫布政策（GMT+8）
+
+- 將 `StreamFramePolicy` 移到 `SharedCapture`，App、ScreenCaptureKit 與 ReplayKit 共用同一份畫布規則。
+- Socket RTMP 設定新增 `streamFramePolicy`；`RPConfig` 接收並保存，ReplayKit 不再因為 OD／AD 為 0 就直接沿用來源尺寸。
+- `configureVideo_init` 在 OD／AD 都為 0 時採用政策的 `fixedCanvas`；`resolvedStreamGeometry` 使用同一政策，一般模式應得到 1920×1080，native 才跟隨來源。
+- `applyAllVideoSettings` 同步把同一畫布交給 GPU rotator；避免 encoder 已改成 1920×1080、rotator 仍輸出 1920×1334。
+- `standardFill` 的 GPU 裁切填滿尚未接入，現階段只保證一般 16:9 含黑邊模式；後續再補 fill 參數。
+- 本地 `swiftc -parse`、`swiftc -typecheck`（政策檔）與 scoped diagnostics 通過；未 push、未跑 CI、未實機驗證。
+
 ## 2026.12.09 統一預設影片碼率（GMT+8）
 
 - 新增 `SharedCapture/StreamBitrateDefaults.swift`，把主 App UI、Socket `GetRTMPConfig`、ReplyKit `RPConfig` 與編碼 fallback 的預設影片碼率統一為 6000 kbps。

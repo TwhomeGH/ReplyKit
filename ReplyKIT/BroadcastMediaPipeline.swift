@@ -64,6 +64,10 @@ final class BroadcastMediaPipeline: @unchecked Sendable {
         } else if RPConfig.shared.state.ADWidth > 0 && RPConfig.shared.state.ADHeight > 0 {
             encoderW = RPConfig.shared.state.ADWidth
             encoderH = RPConfig.shared.state.ADHeight
+        } else if let fixedCanvas = (StreamFramePolicy(rawValue: RPConfig.shared.state.streamFramePolicy)
+            ?? .standard).fixedCanvas {
+            encoderW = Int(fixedCanvas.width)
+            encoderH = Int(fixedCanvas.height)
         } else if RPConfig.shared.enableSocketLog {
             encoderW = 0
             encoderH = 0

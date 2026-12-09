@@ -1114,6 +1114,8 @@ class SocketClient : @unchecked Sendable {
         let odstW: Int
         let odstH: Int
 
+        let streamFramePolicy: String
+
 
         let Rotate: Int
         let RotateOriginal: Bool
@@ -1135,7 +1137,7 @@ class SocketClient : @unchecked Sendable {
             case type, rtmpURL, rtmpKey, BitRate, ChangeBit
             case isLowLatencyRateControlEnabled, allowFrameReordering, h264useCAVLC, vtSpeedPriority, useEnhancedRTMP, isOringinAudio
             case h264level, videoCodec, hevcLevel, BitRateMode, videoBuffer, useBic
-            case dstW, dstH, odstW, odstH, Rotate, RotateOriginal
+            case dstW, dstH, odstW, odstH, streamFramePolicy, Rotate, RotateOriginal
             case enableEchoFix, enableNoiseFix, enableAGCFix, enableMetalAudio
             case KeyFrameInterval, enableRTMPLog
             case appVolume, micVolume, appVolumeAdd, micVolumeAdd
@@ -1164,6 +1166,8 @@ class SocketClient : @unchecked Sendable {
             dstH = try c.decodeIfPresent(Int.self, forKey: .dstH) ?? 0
             odstW = try c.decodeIfPresent(Int.self, forKey: .odstW) ?? 0
             odstH = try c.decodeIfPresent(Int.self, forKey: .odstH) ?? 0
+            streamFramePolicy = try c.decodeIfPresent(String.self, forKey: .streamFramePolicy)
+                ?? StreamFramePolicy.standard.rawValue
             Rotate = try c.decodeIfPresent(Int.self, forKey: .Rotate) ?? 90
             RotateOriginal = try c.decodeIfPresent(Bool.self, forKey: .RotateOriginal) ?? false
             enableEchoFix = try c.decodeIfPresent(Bool.self, forKey: .enableEchoFix) ?? false
@@ -1201,6 +1205,7 @@ class SocketClient : @unchecked Sendable {
             try c.encode(dstH, forKey: .dstH)
             try c.encode(odstW, forKey: .odstW)
             try c.encode(odstH, forKey: .odstH)
+            try c.encode(streamFramePolicy, forKey: .streamFramePolicy)
             try c.encode(Rotate, forKey: .Rotate)
             try c.encode(RotateOriginal, forKey: .RotateOriginal)
             try c.encode(enableEchoFix, forKey: .enableEchoFix)
@@ -1250,7 +1255,7 @@ class SocketClient : @unchecked Sendable {
         
         sendlog(message:"[Get]\(codecName):\(codecName == "HEVC" ? hevc : c.h264level) : \(c.dstW)x\(c.dstH) \(c.videoBuffer) 方向:\(c.Rotate) KF:\(c.KeyFrameInterval ?? -1)")
 
-        sendlog(message:"[Get]OutDraw:\(c.odstW)x\(c.odstH) RotateOriginal:\(c.RotateOriginal)")
+        sendlog(message:"[Get]OutDraw:\(c.odstW)x\(c.odstH) RotateOriginal:\(c.RotateOriginal) framePolicy:\(c.streamFramePolicy)")
 
         RPConfig.shared.updateState(
             RTMPURL: c.rtmpURL,
@@ -1274,6 +1279,7 @@ class SocketClient : @unchecked Sendable {
             ADHeight: c.dstH,
             ODWidth: c.odstW,
             ODHeight: c.odstH,
+            streamFramePolicy: c.streamFramePolicy,
             KeyFrameInterval: c.KeyFrameInterval,
             enableRTMPLog: c.enableRTMPLog
         )

@@ -1125,6 +1125,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
 
             "odstW": userDefaults?.object(forKey: "odstW") as? Int ?? 0,
             "odstH": userDefaults?.object(forKey: "odstH") as? Int ?? 0,
+            "streamFramePolicy": userDefaults?.string(forKey: StreamFramePolicy.storageKey)
+                ?? StreamFramePolicy.standard.rawValue,
 
 
 

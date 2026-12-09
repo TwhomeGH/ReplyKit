@@ -50,8 +50,14 @@ enum StreamFramePolicy: String, CaseIterable, Identifiable {
     /// 來源填入畫布的方式：true = 裁切填滿，false = 內縮含黑邊。
     var fillsCanvas: Bool { self == .standardFill }
 
-    static var current: StreamFramePolicy {
-        StreamFramePolicy(rawValue: userDefaults?.string(forKey: storageKey) ?? "") ?? .standard
+    /// App、ScreenCaptureKit 與 ReplayKit 共用的讀取入口。
+    /// 沒有 App Group 的側載會退回各自行程的 standard 偏好；Socket 模式另由 RPConfig 傳遞。
+    static func current(
+        defaults: UserDefaults? = UserDefaults(suiteName: "group.nuclear.liveAPP") ?? .standard
+    ) -> StreamFramePolicy {
+        StreamFramePolicy(rawValue: defaults?.string(forKey: storageKey) ?? "") ?? .standard
     }
+
+    static var current: StreamFramePolicy { current() }
 }
 #endif

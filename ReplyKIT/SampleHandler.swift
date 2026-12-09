@@ -636,6 +636,14 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
             let geometry = resolvedStreamGeometry(source: CGSize(width: width, height: height))
             await mediaMixer.setVideoOrientation(geometry.orientation == .portrait ? .portrait : .landscapeRight)
             videoSettings.videoSize = geometry.encoderSize
+            // GPU rotator 也要使用同一個畫布；否則 encoder 是 1920x1080，
+            // rotator 仍可能輸出旋轉後的來源尺寸（例如 1920x1334）。
+            videoProcessor?.updateRotatorDimensions(
+                adWidth: dimensions.ADWidth,
+                adHeight: dimensions.ADHeight,
+                outWidth: Int(geometry.encoderSize.width),
+                outHeight: Int(geometry.encoderSize.height)
+            )
         }
 
 
@@ -699,7 +707,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
             intermediate: CGSize(width: state.ADWidth, height: state.ADHeight),
             source: source,
             rotation: CaptureStreamRotation(rawValue: state.Rotate) ?? .none,
-            fixedCanvas: nil,
+            fixedCanvas: (StreamFramePolicy(rawValue: state.streamFramePolicy) ?? .standard).fixedCanvas,
             fallback: CGSize(width: max(2, DWidth), height: max(2, DHeight)))
     }
 
