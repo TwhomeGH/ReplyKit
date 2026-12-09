@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.09 ReplyKit RTMP session 初階抽取（GMT+8）
+
+- 新增 `ReplyKIT/BroadcastSession.swift`，接管 `RTMPConnection`／`RTMPStream` 建立、`startRTMP`、重連回呼與重連狀態。
+- `SampleHandler` 的 `rtmpConnection`／`rtmpStream` 改為 session 的唯讀代理；`broadcastStarted` 只呼叫 `session.configure(enhanced:)` 與 `session.start(url:key:)`。
+- `BroadcastSessionHost` 只暴露 `mediaMixer`、輸出尺寸、`applyAllVideoSettings`、停止直播與 session ready 狀態；關閉順序仍留在 `SampleHandler.broadcastEnd`，避免一次改動收尾流程。
+- 本地 `swiftc -parse` 與 scoped diagnostics 通過；未 push、未跑 CI、未實機驗證重連。
+
 ## 2026.12.09 Metal Toolchain probe-first 與 cache key 修正（GMT+8）
 
 - `setup-metal-toolchain` 的 `Probe existing Metal Toolchain` 移到最前面；toolchain 已預裝時直接使用，不再先執行 `xcodebuild -version`，也不執行 cache restore。

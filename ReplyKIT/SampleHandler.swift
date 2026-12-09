@@ -118,6 +118,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     private var needAudioConfiguration = false
 
     private var isSessionReady = false
+    private lazy var session = BroadcastSession(host: self)
     private var appVolume: Float = 1.0
     private var micVolume: Float = 1.0
     private var appAddVolume: Float = 1.0
@@ -129,8 +130,8 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     private let videoHealth = VideoHealthMonitor()
     private let audioHealth = AudioHealthMonitor()
     private let audioFormatLogger = AudioFormatLogger()
-    private var rtmpConnection :RTMPConnection?
-    var rtmpStream : RTMPStream!
+    var rtmpConnection: RTMPConnection? { session.connection }
+    var rtmpStream: RTMPStream! { session.rtmpStream }
 
 
     private var lastConfiguredSize: CGSize? = nil
@@ -947,114 +948,6 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         rebuildAudio()
     }
 
-    func startRTMP(url:String?,key:String?) async {
-
-        // 設定重連回呼（取代 attemptReconnect）
-        await rtmpConnection?.setReconnectEnabled(true)
-        await rtmpConnection?.setOnReconnectStateChanged { [weak self] state in
-            guard let self = self else { return }
-            switch state {
-            case .started(let attempt, let maxAttempts):
-                sendlog(message: "🔄 RTMP 正在重連 (第 \(attempt)/\(maxAttempts) 次)...")
-                self.reconnectAttempt = attempt
-                if attempt > 0 {
-                    self.notifyReconnectStatus(.attempting, attempt: attempt)
-                    self.isReconnecting = true
-                }
-            case .succeeded:
-                sendlog(message: "🎉 RTMP 重連成功")
-                self.reconnectAttempt = 0
-                self.isReconnecting = false
-                self.isSessionReady = true
-                self.notifyReconnectStatus(.success)
-                await self.mediaMixer.startRunning()
-            case .failed(let error):
-                sendlog(message: "RTMP 重連失敗 \(error)")
-                if self.reconnectAttempt > 0 {
-                    self.notifyReconnectStatus(.failed, attempt: self.reconnectAttempt)
-                }
-            case .exhausted:
-                sendlog(message: "⚠️ RTMP 重連次數已達上限，停止直播")
-                self.reconnectAttempt = 0
-                self.isReconnecting = false
-                self.notifyReconnectStatus(.exhausted)
-                self.stopBroadcastWithError("RTMP 重連次數已達上限")
-            }
-        }
-
-        do {
-
-            guard let url = url ,let key = key else {
-                stopBroadcastWithError("RTMP配置取得異常!")
-                return
-            }
-
-            sendlog(message: "🔄 RTMP connect \(url)")
-            let connectResult = try await rtmpConnection?.connect(url)
-            sendlog(message: "🔄 RTMP connect 完成: \(connectResult?.description ?? "nil")")
-
-
-            sendlog(message:"🎉 RTMP:\(url)/ KEY:\(fixlogSafeKey(key)) 連線成功",flush: true)
-
-            if let conn = rtmpConnection {
-                let supported = await rtmpStream.ensureVideoCodecSupported(by: conn)
-                if !supported {
-                    RPConfig.shared.state.videoCodec = "H264"
-                    sendlog(message: "⚠️ HEVC 不被 server 支援，自動降級為 H.264")
-                    await applyAllVideoSettings(width: DWidth, height: DHeight, setSize: false)
-                }
-            }
-
-            // step 4: 推流並標記 session ready（await publish，不吞錯誤、不佔用 MainActor）
-            sendlog(message: "🔄 RTMP publish \(fixlogSafeKey(key))")
-
-            do {
-                _ = try await rtmpStream.publish(key)
-
-                await MainActor.run { self.isSessionReady = true }
-
-                sendlog(message: "🎉 RTMP 推流成功", flush: true)
-                logger.info("🎉 RTMP 推流成功")
-
-                self.reconnectAttempt = 0
-                self.isReconnecting = false
-                self.notifyReconnectStatus(.success)
-            } catch {
-                sendlog(message: "❌ RTMP publish 失敗 \(error)，由 RTMPConnection 自動重連")
-            }
-
-        }  catch RTMPConnection.Error.requestFailed(let response) {
-            sendlog(message: "RTMP 服務器連線失敗 \(response)，由 RTMPConnection 自動重連")
-
-    }  catch RTMPStream.Error.requestFailed(let response) {
-            sendlog(message: "RTMP 推流失敗 \(response)，由 RTMPConnection 自動重連")
-
-
-        } catch {
-            sendlog(message: "RTMP 其他錯誤 \(error)，由 RTMPConnection 自動重連")
-
-    }
-
-
-    }
-
-    func notifyReconnectStatus(_ status: ReconnectStatus, attempt: Int = 0) {
-        let payload: [String: Any] = [
-            "type": "reconnectStatus",
-            "status": status.rawValue,
-            "attempt": attempt
-        ]
-        SocketClient.shared.sendPayload(payload)
-    }
-
-    enum ReconnectStatus: String {
-        case attempting
-        case success
-        case failed
-        case exhausted
-    }
-
-
 
     // MARK: 直播開始
     override func broadcastStarted(
@@ -1135,12 +1028,11 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
                 // socket 收完所有參數後才建立連線
                 let enh = RPConfig.shared.state.useEnhancedRTMP
-                self.rtmpConnection = RTMPConnection(useEnhancedRTMP: enh,minimumLogLevel: RPConfig.shared.state.enableRTMPLog ? .debug : .warn)
-                self.rtmpStream = RTMPStream(connection: self.rtmpConnection!)
+                self.session.configure(enhanced: enh)
 
                 // 包含底層低頻 publish timeline；診斷開關於開始推流前啟用。
                 let logSecrets = [self.rtmpURL ?? "", self.rtmpKey ?? ""]
-                await self.rtmpConnection?.setOnLog { event in
+                await self.session.connection?.setOnLog { event in
                     guard StreamLogPolicy.transport(event.level, always: event.always,
                         detailed: RPConfig.shared.state.enableRTMPLog) else { return }
                     let detail = StreamLogPolicy.sanitize(event.message + " " + (event.detail ?? ""), secrets: logSecrets)
@@ -1162,7 +1054,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                 await self.mediaMixer.addOutput(diagnosticsProbe)
                 self.streamDiagnosticsTask?.cancel()
                 let diagnosticsStream = self.rtmpStream!
-                let diagnosticsConnection = self.rtmpConnection!
+                let diagnosticsConnection = self.session.connection!
                 self.streamDiagnosticsTask = Task {
                     var lastVideoFormat: String?
                     while !Task.isCancelled {
@@ -1240,7 +1132,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                     let url = self.rtmpURL
                     let key = self.rtmpKey
 
-                    await self.startRTMP(url: url, key: key)
+                    await self.session.start(url: url, key: key)
 
                 }
 
@@ -1307,8 +1199,6 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     private var isBroadcasting = false
     private var isBroadcastPaused = false
     private var pausedAt: Date?
-    private var isReconnecting = false
-    private var reconnectAttempt = 0
 
     // MARK: 直播結束處理
     private var broadcastEndTask: Task<Void, Never>?
@@ -1325,8 +1215,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
             isStopping = true
             isBroadcasting = false
             isInitialSyncDone = false
-            reconnectAttempt = 0
-            isReconnecting = false
+            session.resetReconnectState()
 
             streamDiagnosticsTask?.cancel()
             streamDiagnosticsTask = nil
@@ -1635,7 +1524,13 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     }
 }
 
-extension SampleHandler: BroadcastEventHost {}
+extension SampleHandler: BroadcastEventHost, BroadcastSessionHost {}
+
+extension SampleHandler {
+    func setSessionReady(_ ready: Bool) {
+        isSessionReady = ready
+    }
+}
 
 private extension VideoScalingMode {
     var haishinKitMode: VideoCodecSettings.ScalingMode {
