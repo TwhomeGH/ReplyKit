@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.09 Unit Tests 可選串接測試 IPA（GMT+8）
+
+- `branch-archive.yml` 增加 `workflow_call`，可由其他 workflow 重用，仍保留手動 `workflow_dispatch`。
+- `unit-tests.yml` 增加手動輸入 `package_test_ipa`；勾選時測試成功後才呼叫 `branch-archive.yml`，上傳 `test-ipa-test-<sha>`。
+- PR／一般 push 不自動 archive；unit test 的 simulator 產物仍不重用，因為不能包成 device IPA。
+- YAML 已用 `yaml.safe_load` 驗證；尚未 push、未跑 CI。
+
 ## 2026.12.09 Socket 啟動握手窗口與 loopback probe（GMT+8）
 
 - 按下 ReplayKit 直播前先取得 `SocketHandshakeWindow` 背景任務，讓 extension 有時間完成第一次 socket 握手；30 秒內沒有收到非 probe client 訊息會結束窗口並提示。

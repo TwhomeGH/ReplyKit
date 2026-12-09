@@ -15,6 +15,18 @@ on:
         description: "產物標籤（不含空白）"
         required: false
         default: "test"
+  # 供 unit-tests.yml 在測試成功後選擇性呼叫；不建立 tag／release。
+  workflow_call:
+    inputs:
+      source_ref:
+        description: "要打包的分支／tag／commit"
+        required: true
+        type: string
+      label:
+        description: "產物標籤（不含空白）"
+        required: false
+        type: string
+        default: "test"
 
 permissions:
   contents: read

@@ -101,4 +101,5 @@ gh workflow run branch-archive.yml --repo TwhomeGH/ReplyKit --ref main \
 - 不建立 tag、不建立 release、不更新 AltStore。
 - `CFBundleShortVersionString` 跟隨最新語意化 tag；`CFBundleVersion` 用 UTC 時間戳；桌面名稱加「測試」以供辨識。
 - IPA 未簽名，沿用既有 AltStore／KSign 側載流程。
+- 也可在 **iOS Unit Tests** 手動觸發時勾選 `package_test_ipa`；單元測試成功後會呼叫同一份 `branch-archive.yml`，上傳 `test-ipa-test-<sha>`。這個選項不會在 PR／一般 push 自動執行，也不重用 unit test 的 simulator 產物，因為 simulator `.app` 不能包成 device IPA。
 - 驗證打包來源：解開 IPA 內 `BuildInfo.json`，看 `appRef`（分支／tag）、`appChannel=branch-test`、`appRevision`；例如 `appRef=feature/content-latency`、`appRevision=10ef5253c731…` 才能證明不是 main 包。
