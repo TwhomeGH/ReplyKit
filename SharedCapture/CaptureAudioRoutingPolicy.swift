@@ -11,15 +11,24 @@ enum CaptureAudioRoutingPolicy {
         case appTrack
     }
 
+    /// 套用政策後要寫回 `AudioMixerSettings` 的決策。
     struct Decision: Equatable, Sendable {
+        /// 時鐘軌索引；`0` 為 App，`1` 為 mic。
         let mainTrack: Int
+
+        /// 輸出格式軌索引，固定為 App 軌。
         let outputFormatTrack: Int
+
+        /// 是否建立 mic 軌。
         let includesMicrophoneTrack: Bool
     }
 
+    /// 依 mic 是否存在與時鐘偏好決定混音路由。
+    ///
     /// - Parameters:
     ///   - microphone: 是否建立 mic 軌。
     ///   - preference: 時鐘偏好。
+    /// - Returns: 要套用到 `AudioMixerSettings` 的混音決策。
     static func resolve(microphone: Bool,
                         preference: ClockPreference) -> Decision {
         let mainTrack: Int

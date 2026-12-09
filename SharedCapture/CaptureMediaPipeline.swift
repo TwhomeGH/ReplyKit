@@ -4,6 +4,13 @@ import HaishinKit
 final class CaptureMediaPipeline: Sendable {
     let mixer = MediaMixer(captureSessionMode: .manual, multiTrackAudioMixingEnabled: true)
 
+    /// 依共用政策建立 App／mic 軌並設定混音時鐘。
+    ///
+    /// - Parameters:
+    ///   - original: 原始 mixer 設定。
+    ///   - microphone: 是否建立 mic 軌。
+    ///   - preference: 時鐘偏好；預設在 mic 存在時使用 mic。
+    /// - Returns: 套用軌道與時鐘後的新設定。
     static func audioSettings(
         from original: AudioMixerSettings,
         microphone: Bool,

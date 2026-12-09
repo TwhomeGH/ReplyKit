@@ -3,7 +3,8 @@ import Testing
 @testable import liveAPP
 
 struct CaptureAudioRoutingPolicyTests {
-    @Test func microphonePolicyUsesMicrophoneClockWhenMicrophoneExists() {
+    @Test("mic 存在時使用 mic 作為混音時鐘")
+    func microphonePolicyUsesMicrophoneClockWhenMicrophoneExists() {
         let decision = CaptureAudioRoutingPolicy.resolve(
             microphone: true,
             preference: .microphoneWhenAvailable)
@@ -13,7 +14,8 @@ struct CaptureAudioRoutingPolicyTests {
         #expect(decision.includesMicrophoneTrack)
     }
 
-    @Test func microphonePolicyFallsBackToAppClockWithoutMicrophone() {
+    @Test("mic 不存在時回退 App 作為混音時鐘")
+    func microphonePolicyFallsBackToAppClockWithoutMicrophone() {
         let decision = CaptureAudioRoutingPolicy.resolve(
             microphone: false,
             preference: .microphoneWhenAvailable)
@@ -23,7 +25,8 @@ struct CaptureAudioRoutingPolicyTests {
         #expect(!decision.includesMicrophoneTrack)
     }
 
-    @Test func appClockPolicyKeepsBothTracksAndUsesAppClock() {
+    @Test("App 時鐘偏好保留兩軌並使用 App 作為混音時鐘")
+    func appClockPolicyKeepsBothTracksAndUsesAppClock() {
         let decision = CaptureAudioRoutingPolicy.resolve(
             microphone: true,
             preference: .appTrack)
@@ -33,7 +36,8 @@ struct CaptureAudioRoutingPolicyTests {
         #expect(decision.includesMicrophoneTrack)
     }
 
-    @Test func appClockPolicyUsesAppTrackWithoutMicrophone() {
+    @Test("App 時鐘偏好且無 mic 時只使用 App")
+    func appClockPolicyUsesAppTrackWithoutMicrophone() {
         let decision = CaptureAudioRoutingPolicy.resolve(
             microphone: false,
             preference: .appTrack)
@@ -43,7 +47,8 @@ struct CaptureAudioRoutingPolicyTests {
         #expect(!decision.includesMicrophoneTrack)
     }
 
-    @Test func replyKitPreferenceKeepsAppClockWhileBuildingBothTracks() {
+    @Test("ReplyKit 偏好建立兩軌但固定 App 時鐘")
+    func replyKitPreferenceKeepsAppClockWhileBuildingBothTracks() {
         let settings = CaptureMediaPipeline.audioSettings(
             from: AudioMixerSettings(),
             microphone: true,
