@@ -30,6 +30,8 @@ final class RPVideoRotatorCPU_NV12: @unchecked Sendable {
     var dstHH: Int = 0
     var OutWW: Int = 0
     var OutHH: Int = 0
+    /// true = 裁切填滿畫布；false = 等比內縮並補黑邊。
+    var fillsCanvas: Bool = false
     var debug: Bool = false
 
     init(maxPoolSize: Int = 3) {
@@ -75,11 +77,11 @@ final class RPVideoRotatorCPU_NV12: @unchecked Sendable {
         // 閮? letterbox嚗niform scale + 蝵桐葉
         let scaleX = Float(outW) / Float(rotatedW)
         let scaleY = Float(outH) / Float(rotatedH)
-        let uniformScale = min(scaleX, scaleY)
+        let uniformScale = fillsCanvas ? max(scaleX, scaleY) : min(scaleX, scaleY)
         let scaledW = Int(Float(rotatedW) * uniformScale)
         let scaledH = Int(Float(rotatedH) * uniformScale)
-        let offsetX = max(0, (outW - scaledW) / 2)
-        let offsetY = max(0, (outH - scaledH) / 2)
+        let offsetX = (outW - scaledW) / 2
+        let offsetY = (outH - scaledH) / 2
 
         // ?刻??臬銵??瑁? CPU ??
         return await withCheckedContinuation { continuation in
@@ -380,20 +382,36 @@ final class RPVideoRotatorCPU_NV12: @unchecked Sendable {
         for row in 0..<outUVHeight {
             memset(outUVBase.advanced(by: row * outUVStride), 128, outUVWidth * 2)
         }
-        // Copy scaled Y into center of output
-        for row in 0..<scaledH {
-            memcpy(outYBase.advanced(by: (offsetY + row) * outYStride + offsetX),
-                   scaledY.advanced(by: row * scaledW), scaledW)
+        // 依 offset 裁切；fill 時 offset 可能為負，只複製輸出範圍內的交集。
+        let copyX = max(0, offsetX)
+        let copyY = max(0, offsetY)
+        let srcX = max(0, -offsetX)
+        let srcY = max(0, -offsetY)
+        let copyW = min(scaledW - srcX, outYWidth - copyX)
+        let copyH = min(scaledH - srcY, outYHeight - copyY)
+        guard copyW > 0, copyH > 0 else { return false }
+        for row in 0..<copyH {
+            memcpy(outYBase.advanced(by: (copyY + row) * outYStride + copyX),
+                   scaledY.advanced(by: (srcY + row) * scaledW + srcX), copyW)
         }
-        // Copy re-interleaved UV into center
+
+        // UV 依相同比例裁切；保留原來的 deinterleave 後資料。
         let halfSW = scaledW / 2, halfSH = scaledH / 2
         let uvOffX = offsetX / 2, uvOffY = offsetY / 2
-        for row in 0..<halfSH {
-            let dstRow = outUVBase.advanced(by: (uvOffY + row) * outUVStride + uvOffX * 2)
-            for x in 0..<halfSW {
+        let uvCopyX = max(0, uvOffX)
+        let uvCopyY = max(0, uvOffY)
+        let uvSrcX = max(0, -uvOffX)
+        let uvSrcY = max(0, -uvOffY)
+        let uvOutWidth = CVPixelBufferGetWidthOfPlane(outPixelBuffer, 1)
+        let copyUVW = min(halfSW - uvSrcX, uvOutWidth - uvCopyX)
+        let copyUVH = min(halfSH - uvSrcY, outUVHeight - uvCopyY)
+        guard copyUVW > 0, copyUVH > 0 else { return false }
+        for row in 0..<copyUVH {
+            let dstRow = outUVBase.advanced(by: (uvCopyY + row) * outUVStride + uvCopyX * 2)
+            for x in 0..<copyUVW {
                 let typedDst = dstRow.assumingMemoryBound(to: UInt8.self)
-                    typedDst[x * 2] = scaledU[row * halfSW + x]
-                    typedDst[x * 2 + 1] = scaledV[row * halfSW + x]
+                typedDst[x * 2] = scaledU[(uvSrcY + row) * halfSW + uvSrcX + x]
+                typedDst[x * 2 + 1] = scaledV[(uvSrcY + row) * halfSW + uvSrcX + x]
             }
         }
         return true

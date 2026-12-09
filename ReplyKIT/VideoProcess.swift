@@ -40,12 +40,13 @@ actor FrameProcessorActor {
     private var lastProcessingPath = "waiting"
     private var gpuRotator: RPVideoRotatorNV12BatchQueueOptimized?
     private var cpuRotator: RPVideoRotatorCPU_NV12?
-    private var lastKey: (useBic: Bool, dstW: Int, dstH: Int, outW: Int, outH: Int, rotateOriginal: Bool)?
+    private var lastKey: (useBic: Bool, dstW: Int, dstH: Int, outW: Int, outH: Int, rotateOriginal: Bool, fillsCanvas: Bool)?
     /// 由 SampleHandler 依 CaptureStreamGeometry 指定的輸出畫布與中間尺寸。
     private var rotatorOutWidth = 0
     private var rotatorOutHeight = 0
     private var rotatorAdWidth = 0
     private var rotatorAdHeight = 0
+    private var rotatorFillsCanvas = false
     private let sendlog: (String) -> Void
     private var debug: Bool
     private var onPermanentFailure: (@Sendable () -> Void)?
@@ -284,7 +285,8 @@ actor FrameProcessorActor {
             dstH: rotatorAdHeight,
             outW: rotatorOutWidth,
             outH: rotatorOutHeight,
-            rotateOriginal: RPConfig.shared.state.RotateOriginal
+            rotateOriginal: RPConfig.shared.state.RotateOriginal,
+            fillsCanvas: rotatorFillsCanvas
         )
         if let r = gpuRotator, let last = lastKey, last == key {
             return r
@@ -296,7 +298,8 @@ actor FrameProcessorActor {
             outW: key.outW, outH: key.outH,
             debug: debug,
             useBic: key.useBic ? .quality : .live,
-            RotateOriginal: key.rotateOriginal
+            RotateOriginal: key.rotateOriginal,
+            fillsCanvas: key.fillsCanvas
         )
         return gpuRotator
     }
@@ -312,6 +315,7 @@ actor FrameProcessorActor {
             cpuRotator?.dstHH = rotatorAdHeight
             cpuRotator?.OutWW = rotatorOutWidth
             cpuRotator?.OutHH = rotatorOutHeight
+            cpuRotator?.fillsCanvas = rotatorFillsCanvas
             cpuRotator?.debug = debug
         }
         guard let sb = wrapAsSampleBuffer(imageBuffer: imageBuffer, originalTime: originalTime),
@@ -369,18 +373,21 @@ actor FrameProcessorActor {
         gpuRotator?.tsDebug(on)
     }
 
-    nonisolated func updateRotatorDimensions(adWidth: Int, adHeight: Int, outWidth: Int, outHeight: Int) {
+    nonisolated func updateRotatorDimensions(adWidth: Int, adHeight: Int, outWidth: Int, outHeight: Int,
+                                              fillsCanvas: Bool = false) {
         Task {
             await _updateRotatorDimensions(
                 adWidth: adWidth,
                 adHeight: adHeight,
                 outWidth: outWidth,
-                outHeight: outHeight
+                outHeight: outHeight,
+                fillsCanvas: fillsCanvas
             )
         }
     }
 
-    private func _updateRotatorDimensions(adWidth: Int, adHeight: Int, outWidth: Int, outHeight: Int) {
+    private func _updateRotatorDimensions(adWidth: Int, adHeight: Int, outWidth: Int, outHeight: Int,
+                                          fillsCanvas: Bool) {
         // ❗ GPU rotator 的維度由 getOrCreateGpuRotator 依 key 重建時才生效：
         //    這裡設 lastKey = nil 讓下一幀重建新實例，故不直接改寫 gpuRotator 的
         //    mutable var —— 直接寫只會改到「即將被 cleanup 丟棄的舊實例」，同時造成
@@ -390,10 +397,12 @@ actor FrameProcessorActor {
         rotatorAdHeight = adHeight
         rotatorOutWidth = outWidth
         rotatorOutHeight = outHeight
+        rotatorFillsCanvas = fillsCanvas
         cpuRotator?.dstWW = adWidth
         cpuRotator?.dstHH = adHeight
         cpuRotator?.OutWW = outWidth
         cpuRotator?.OutHH = outHeight
+        cpuRotator?.fillsCanvas = fillsCanvas
         lastKey = nil
     }
 
@@ -541,12 +550,14 @@ final class VideoFrameProcessor {
         actor.setRotatorTsDebug(on)
     }
 
-    func updateRotatorDimensions(adWidth: Int, adHeight: Int, outWidth: Int, outHeight: Int) {
+    func updateRotatorDimensions(adWidth: Int, adHeight: Int, outWidth: Int, outHeight: Int,
+                                  fillsCanvas: Bool = false) {
         actor.updateRotatorDimensions(
             adWidth: adWidth,
             adHeight: adHeight,
             outWidth: outWidth,
-            outHeight: outHeight
+            outHeight: outHeight,
+            fillsCanvas: fillsCanvas
         )
     }
 

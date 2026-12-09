@@ -344,7 +344,8 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
             source: nil,
             rotation: CaptureStreamRotation(rotateLeft: rotateLeft),
             fixedCanvas: fixedCanvas,
-            fallback: CGSize(width: 1920, height: 1080))
+            fallback: CGSize(width: 1920, height: 1080),
+            fillsCanvas: !usesRecordingCanvas && policy.fillsCanvas)
         CaptureAudioOwnership.shared.begin()
         // displayTime 以 host clock 表示；記錄一次與 systemUptime 的差，供內容年齡換算核對。
         let hostNow = CMClockGetTime(CMClockGetHostTimeClock()).seconds

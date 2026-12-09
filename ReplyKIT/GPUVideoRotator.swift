@@ -156,6 +156,8 @@ final class RPVideoRotatorNV12BatchQueueOptimized: @unchecked Sendable {
     var OutHH: Int = 0
 
     var RotateOriginal = false
+    /// true = 裁切填滿畫布；false = 等比內縮並補黑邊。
+    var fillsCanvas = false
 
     var debug: Bool = false
     struct Params {
@@ -191,6 +193,7 @@ final class RPVideoRotatorNV12BatchQueueOptimized: @unchecked Sendable {
         let oDstW: UInt32
         let oDstH: UInt32
         let angleRaw: UInt32
+        let fillsCanvas: Bool
     }
 
     /// Params 快照（geometry snapshot）：由 frame preamble 執行緒在 rotateAsync 內
@@ -204,7 +207,8 @@ final class RPVideoRotatorNV12BatchQueueOptimized: @unchecked Sendable {
         srcW: UInt32, srcH: UInt32,
         dstW: UInt32, dstH: UInt32,
         oDstW: UInt32, oDstH: UInt32,
-        angle: RotationAngle
+        angle: RotationAngle,
+        fillsCanvas: Bool = false
     ) -> Params {
         let rotW: Float, rotH: Float
         if angle.rawValue % 180 == 0 {
@@ -216,7 +220,8 @@ final class RPVideoRotatorNV12BatchQueueOptimized: @unchecked Sendable {
         let targetH = Float(oDstH > 0 ? oDstH : dstH)
         let scaleX = targetW / rotW
         let scaleY = targetH / rotH
-        let uniformScale = min(scaleX, scaleY)
+        // fill 取較大的 scale 並允許負 offset 裁切；letterbox 取較小 scale 並補黑邊。
+        let uniformScale = fillsCanvas ? max(scaleX, scaleY) : min(scaleX, scaleY)
         let scaledW = rotW * uniformScale
         let scaledH = rotH * uniformScale
         let offsetX = (targetW - scaledW) * 0.5
@@ -429,7 +434,8 @@ final class RPVideoRotatorNV12BatchQueueOptimized: @unchecked Sendable {
 
     // MARK: Init
     init?(dstW: Int = 0, dstH: Int = 0,outW:Int=0, outH:Int=0, debug: Bool = false,
-            maxPoolSize: Int = 10 , useBic:QualityMode = .live ,RotateOriginal:Bool = false ) {
+            maxPoolSize: Int = 10 , useBic:QualityMode = .live ,RotateOriginal:Bool = false,
+            fillsCanvas: Bool = false ) {
 
         self.qualityMode = useBic
         self.dstWW = dstW
@@ -440,6 +446,7 @@ final class RPVideoRotatorNV12BatchQueueOptimized: @unchecked Sendable {
         self.maxPoolSize = maxPoolSize
 
         self.RotateOriginal = RotateOriginal
+        self.fillsCanvas = fillsCanvas
         self.hasMetalResources = false
 
 
@@ -1215,7 +1222,8 @@ private func fallbackSampleBuffer(
             srcW: srcW, srcH: srcH,
             dstW: dstW, dstH: dstH,
             oDstW: oDstW, oDstH: oDstH,
-            angleRaw: angle.rawValue
+            angleRaw: angle.rawValue,
+            fillsCanvas: fillsCanvas
         )
 
         lifecycleLock.lock()
@@ -1228,7 +1236,8 @@ private func fallbackSampleBuffer(
             srcW: srcW, srcH: srcH,
             dstW: dstW, dstH: dstH,
             oDstW: oDstW, oDstH: oDstH,
-            angle: angle
+            angle: angle,
+            fillsCanvas: fillsCanvas
         )
         renderParamsKey = key
         renderParamsValue = params

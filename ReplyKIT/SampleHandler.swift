@@ -614,7 +614,8 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                 adWidth: dimensions.ADWidth,
                 adHeight: dimensions.ADHeight,
                 outWidth: Int(geometry.encoderSize.width),
-                outHeight: Int(geometry.encoderSize.height)
+                outHeight: Int(geometry.encoderSize.height),
+                fillsCanvas: geometry.fillsCanvas
             )
         }
 
@@ -680,7 +681,8 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
             source: source,
             rotation: CaptureStreamRotation(rawValue: state.Rotate) ?? .none,
             fixedCanvas: (StreamFramePolicy(rawValue: state.streamFramePolicy) ?? .standard).fixedCanvas,
-            fallback: StreamFramePolicy.standardCanvas)
+            fallback: StreamFramePolicy.standardCanvas,
+            fillsCanvas: (StreamFramePolicy(rawValue: state.streamFramePolicy) ?? .standard).fillsCanvas)
     }
 
     
