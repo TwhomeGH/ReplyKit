@@ -1,0 +1,37 @@
+/// 混音時鐘與輸出格式的共用政策。
+///
+/// `mainTrack` 決定 HaishinKit 以哪一軌推進混音時鐘；`outputFormatTrack`
+/// 固定取 App 軌，避免切換時鐘時把立體聲輸出變成單聲道。
+enum CaptureAudioRoutingPolicy {
+    enum ClockPreference: String, Sendable {
+        /// mic 存在時以 mic 當時鐘；mic 不在時由 App 軌接手。
+        case microphoneWhenAvailable
+
+        /// 一律以 App 軌當時鐘，即使 mic 同時存在。
+        case appTrack
+    }
+
+    struct Decision: Equatable, Sendable {
+        let mainTrack: Int
+        let outputFormatTrack: Int
+        let includesMicrophoneTrack: Bool
+    }
+
+    /// - Parameters:
+    ///   - microphone: 是否建立 mic 軌。
+    ///   - preference: 時鐘偏好。
+    static func resolve(microphone: Bool,
+                        preference: ClockPreference) -> Decision {
+        let mainTrack: Int
+        switch preference {
+        case .microphoneWhenAvailable:
+            mainTrack = microphone ? 1 : 0
+        case .appTrack:
+            mainTrack = 0
+        }
+
+        return Decision(mainTrack: mainTrack,
+                        outputFormatTrack: 0,
+                        includesMicrophoneTrack: microphone)
+    }
+}

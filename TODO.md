@@ -37,7 +37,8 @@
 - [x] ReplyKit RTMP session：`RTMPConnection`／`RTMPStream`、`startRTMP`、重連狀態與 `close()` 的 stream → mixer → connection 收尾移到 `BroadcastSession`。
 - [x] ReplyKit pipeline 啟動順序：先建立 processor，再啟動 mixer，之後才設 `processorsInitialized`、啟動 volumeSync 與 RTMP session；診斷改到 session 啟動後。
 - [x] ReplyKit `BroadcastMediaPipeline`：MediaMixer、processor、volumeNotifier、影片／音訊設定與 rebuild 已從 `SampleHandler` 抽出；以 `BroadcastMediaPipelineHost` 限定依賴。
-- [x] ReplyKit 樣本處理閘門：`ensureVideoProcessor`／`ensureAudioProcessor` 需 `processorsInitialized && isSessionReady`，RTMP publish 前不處理影格；尚未 push／CI／實機驗證。
+- [x] ReplyKit 樣本處理閘門：`ensureVideoProcessor`／`ensureAudioProcessor` 需 `processorsInitialized && isSessionReady`，RTMP publish 前不處理影格。
+- [x] 音訊混音時鐘政策：抽出 `CaptureAudioRoutingPolicy`，ReplyKit 明確使用 `.appTrack`，SCK 維持 mic 優先；補 5 個測試；尚未 push／CI／實機驗證。
 - [x] 分段錄影合併去重：同群組已有完成的合併檔時重用，不再產生第二個同內容 MP4；`[RecordingMerge]` 加入 `path=`。
 - [x] 本地錄影群組在已有合併檔時顯示「已合併，原片段保留」；合併檔位於同一群組內，標示「整場合併影片（原片段保留）」並顯示 UUID。
 - [x] 分段片段若影片尾端比音訊少超過 2 秒，標記 `qualityIssue` 並跳過自動合併，避免產出凍結影片；原片段保留。
