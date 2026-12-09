@@ -1146,7 +1146,7 @@ class SocketClient : @unchecked Sendable {
             type = try c.decodeIfPresent(String.self, forKey: .type) ?? "RTMP"
             rtmpURL = try c.decodeIfPresent(String.self, forKey: .rtmpURL) ?? "rtmp://192.168.0.102/live"
             rtmpKey = try c.decodeIfPresent(String.self, forKey: .rtmpKey) ?? "test"
-            BitRate = try c.decodeIfPresent(Int.self, forKey: .BitRate) ?? 3_900_000
+            BitRate = try c.decodeIfPresent(Int.self, forKey: .BitRate) ?? StreamBitrateDefaults.defaultVideoBitrate
             ChangeBit = try c.decodeIfPresent(Bool.self, forKey: .ChangeBit) ?? false
             isLowLatencyRateControlEnabled = try c.decodeIfPresent(Bool.self, forKey: .isLowLatencyRateControlEnabled) ?? false
             allowFrameReordering = try c.decodeIfPresent(Bool.self, forKey: .allowFrameReordering) ?? false

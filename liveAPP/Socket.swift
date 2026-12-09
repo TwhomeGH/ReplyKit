@@ -1095,7 +1095,7 @@ class SocketServer:ObservableObject, @unchecked Sendable {
             "type": "RTMP",
             "rtmpURL": userDefaults?.object(forKey: "rtmpURL") as? String ?? "rtmp://192.168.0.102/live",
             "rtmpKey": userDefaults?.object(forKey: "rtmpKey") as? String ?? "test",
-            "BitRate": userDefaults?.object(forKey: "bitRate") as? Int ?? 3_900_000,
+            "BitRate": userDefaults?.object(forKey: "bitRate") as? Int ?? StreamBitrateDefaults.defaultVideoBitrate,
             "ChangeBit": userDefaults?.object(forKey: "ChangeBit") as? Bool ?? false,
             "isLowLatencyRateControlEnabled":userDefaults?.object(forKey:"isLowLatencyRateControlEnabled") as? Bool ?? false,
             "allowFrameReordering":userDefaults?.object(forKey:"allowFrameReordering") as? Bool ?? false,

@@ -23,7 +23,7 @@ final actor MyStreamBitRateStrategy: @preconcurrency StreamBitRateStrategy {
     private var statsLogCounter: Int = 0
     private let statsLogInterval: Int = 10
 
-    init(videoBitRate: Int = 6_000_000,
+    init(videoBitRate: Int = StreamBitrateDefaults.defaultVideoBitrate,
         audioBitRate: Int = 128_000) {
         self.inner = StreamVideoAdaptiveBitRateStrategy(mamimumVideoBitrate: videoBitRate)
 

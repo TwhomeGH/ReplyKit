@@ -508,3 +508,4 @@ API 遷移屬後續技術評估，不作為以上功能完成的條件；需要�
 - [ ] 實機：敏感匯出提示、一般備份排除金鑰、錯誤檔預覽失敗、待還原取消與背景補存。
 - [ ] 實機：確認舊錄影搬移後仍可播放、分享、分段合併；三個資料目錄能在檔案中搬到 App 外部。
 - [x] CI 測試 IPA 串接：`unit-tests.yml` 手動勾選 `package_test_ipa`，測試成功後呼叫可重用的 `branch-archive.yml`；PR／push 不自動執行；尚未 push／CI 驗證。
+- [x] 預設影片碼率統一：UI、Socket、RPConfig 與編碼 fallback 共用 `StreamBitrateDefaults.defaultVideoBitrate=6000 kbps`；尚未 push／CI／實機驗證。

@@ -160,7 +160,7 @@ final class StreamConfigurationEventHandler {
 
             _ = Task {
 
-                var newBitRate = SharedDefaults.group?.integer(forKey: "bitRate") ?? 6_000_000
+                var newBitRate = SharedDefaults.group?.integer(forKey: "bitRate") ?? StreamBitrateDefaults.defaultVideoBitrate
 
                 if RPConfig.shared.enableSocketLog {
                     if let raw = try await SocketClient.shared.requestSet(for: "bitRate", type: "Int") {

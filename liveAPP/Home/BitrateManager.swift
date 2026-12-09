@@ -8,13 +8,13 @@ import Combine
     var bitrate: Int { multiplier * Self.base }
 
     init() {
-        let saved: Int = getUserDefault(forKey: "bitRate") ?? 6_000_000
+        let saved: Int = getUserDefault(forKey: "bitRate") ?? StreamBitrateDefaults.defaultVideoBitrate
         multiplier = Self.normalizedMultiplier(savedBitrate: saved)
     }
 
     /// 無效負值／零使用 6 Mbps，其他值對齊 100 kbps 並限制於 1–20 Mbps。
     nonisolated static func normalizedMultiplier(savedBitrate: Int) -> Int {
-        guard savedBitrate > 0 else { return 60 }
+        guard savedBitrate > 0 else { return StreamBitrateDefaults.defaultVideoBitrate / base }
         return min(200, max(10, savedBitrate / 100_000))
     }
 

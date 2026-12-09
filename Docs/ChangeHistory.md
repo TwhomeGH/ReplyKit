@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.09 統一預設影片碼率（GMT+8）
+
+- 新增 `SharedCapture/StreamBitrateDefaults.swift`，把主 App UI、Socket `GetRTMPConfig`、ReplyKit `RPConfig` 與編碼 fallback 的預設影片碼率統一為 6000 kbps。
+- 修正 UI 顯示 6000 kbps、但 `bitRate` 尚未寫入時，Socket fallback 成 3900 kbps（另一處 4500 kbps）的不一致。
+- `HomeConfigurationTests` 改以共用常數驗證預設倍率，避免再次出現 UI 與 extension 預設值分裂。
+- 尚未 push、未跑 CI、未實機驗證。
+
 ## 2026.12.09 Unit Tests 可選串接測試 IPA（GMT+8）
 
 - `branch-archive.yml` 增加 `workflow_call`，可由其他 workflow 重用，仍保留手動 `workflow_dispatch`。

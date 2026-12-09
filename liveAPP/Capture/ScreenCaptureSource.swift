@@ -675,7 +675,7 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         // 輸出畫布政策：預設 16:9（含黑邊）；native 沿用來源尺寸。
         // 幾何已在 start() 解析；policy／錄影畫布／OD 的優先順序不再在此重算。
         video.videoSize = size
-        video.bitRate = max(100_000, defaults.object(forKey: "bitRate") as? Int ?? 6_000_000)
+        video.bitRate = max(100_000, defaults.object(forKey: "bitRate") as? Int ?? StreamBitrateDefaults.defaultVideoBitrate)
         let keyFramePolicy = KeyFrameIntervalPolicy.resolve(
             rawValue: defaults.object(forKey: "KeyFrameInterval") as? Int ?? 2)
         video.maxKeyFrameIntervalDuration = keyFramePolicy.duration

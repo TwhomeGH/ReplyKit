@@ -40,7 +40,11 @@ struct HomeConfigurationTests {
         #expect(BitrateManager.normalizedMultiplier(savedBitrate: -1) == 60)
         #expect(BitrateManager.normalizedMultiplier(savedBitrate: 0) == 60)
         #expect(BitrateManager.normalizedMultiplier(savedBitrate: 1) == 10)
-        #expect(BitrateManager.normalizedMultiplier(savedBitrate: 6_000_000) == 60)
+        #expect(BitrateManager.normalizedMultiplier(savedBitrate: StreamBitrateDefaults.defaultVideoBitrate) == 60)
         #expect(BitrateManager.normalizedMultiplier(savedBitrate: Int.max) == 200)
+    }
+
+    @Test func homeDefaultBitrateMatchesSharedDefault() {
+        #expect(StreamBitrateDefaults.defaultVideoBitrate == BitrateManager.base * 60)
     }
 }

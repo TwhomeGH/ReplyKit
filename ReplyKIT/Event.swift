@@ -972,7 +972,7 @@ final class RPConfig {
             videoCodec: SharedDefaults.group?.string(forKey: "videoCodec") ?? "H264",
             hevcLevel: SharedDefaults.group?.string(forKey: "hevcLevel") ?? "Main",
             BufferCount:SharedDefaults.group?.integer(forKey: "BufferCount") ?? -1,
-            BitRate:SharedDefaults.group?.integer(forKey: "bitRate") ?? 4_500_000,
+            BitRate:SharedDefaults.group?.integer(forKey: "bitRate") ?? StreamBitrateDefaults.defaultVideoBitrate,
             
             ChangeBit:SharedDefaults.group?.bool(forKey: "ChangeBit") ?? false,
             isLowLatencyRateControlEnabled:SharedDefaults.group?.bool(forKey: "isLowLatencyRateControlEnabled") ?? false,
