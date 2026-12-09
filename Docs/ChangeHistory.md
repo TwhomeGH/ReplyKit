@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.09 擴充 CaptureStreamGeometry 的輸出來源與 fill 語意（GMT+8）
+
+- `CaptureStreamGeometry` 新增 `outputSource`（policy／explicitOutput／nativeSource／fallback）與 `fillsCanvas`。
+- 統一目前解析順序：政策固定畫布 → 明確 OD → 旋轉後來源 → fallback。
+- AD 只保留在 `intermediateSize`，不再成為 encoder 最終輸出；避免舊 GPU 中間尺寸被誤當成輸出。
+- `CaptureStreamGeometryTests` 補上來源、AD 不再輸出與 fill 語意測試；尚未改 UI、rotator fill 與各 adapter 的消費端。
+- 本地 `swiftc -parse` 通過；`swiftc -typecheck` 因 Windows 無 CoreGraphics 無法執行；未 push、未跑 CI。
+
 ## 2026.12.09 讓 ReplayKit 套用輸出畫布政策（GMT+8）
 
 - 將 `StreamFramePolicy` 移到 `SharedCapture`，App、ScreenCaptureKit 與 ReplayKit 共用同一份畫布規則。
