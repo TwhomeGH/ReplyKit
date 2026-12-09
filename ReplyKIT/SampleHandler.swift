@@ -130,7 +130,6 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     private let videoHealth = VideoHealthMonitor()
     private let audioHealth = AudioHealthMonitor()
     private let audioFormatLogger = AudioFormatLogger()
-    var rtmpConnection: RTMPConnection? { session.connection }
     var rtmpStream: RTMPStream! { session.rtmpStream }
 
 
@@ -1225,18 +1224,8 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
             isSessionReady = false
 
-            // 1. 關閉串流：停 codec + 送出 closeStream 指令
-
-            if let stream = rtmpStream {
-                _ = try? await stream.close()
-                await mediaMixer.removeOutput(stream)
-            }
-
-            await mediaMixer.stopRunning()
-
-            // 3. 最後關RTMP 連接
-            _ = try? await rtmpConnection?.close()
-
+            // 關閉串流：stream → mixer → RTMP connection，順序由 session 統一。
+            await session.close()
 
 
             videoProcessor?.cleanup()

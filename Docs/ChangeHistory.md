@@ -5,6 +5,7 @@
 - 新增 `ReplyKIT/BroadcastSession.swift`，接管 `RTMPConnection`／`RTMPStream` 建立、`startRTMP`、重連回呼與重連狀態。
 - `SampleHandler` 的 `rtmpConnection`／`rtmpStream` 改為 session 的唯讀代理；`broadcastStarted` 只呼叫 `session.configure(enhanced:)` 與 `session.start(url:key:)`。
 - `BroadcastSessionHost` 只暴露 `mediaMixer`、輸出尺寸、`applyAllVideoSettings`、停止直播與 session ready 狀態；關閉順序仍留在 `SampleHandler.broadcastEnd`，避免一次改動收尾流程。
+- `BroadcastSession.close()` 接手 `broadcastEnd` 的 RTMP 收尾，順序維持 stream → mixer → connection；`SampleHandler` 只負責 processor／lease 清理。
 - 本地 `swiftc -parse` 與 scoped diagnostics 通過；未 push、未跑 CI、未實機驗證重連。
 
 ## 2026.12.09 Metal Toolchain probe-first 與 cache key 修正（GMT+8）

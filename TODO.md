@@ -34,7 +34,7 @@
 - [x] CI 併發策略：`unit-tests.yml` 的 `cancel-in-progress` 改為 `false`，讓新 run 取代 pending，執行中的測試不中斷。
 - [x] ReplyKit 事件分層：新增 `BroadcastEventRouter`、`BroadcastEventDispatcher` 與六個獨立 handler；以 `BroadcastEventHost` 限定依賴邊界；`SampleHandler` 只保留入口與委派。
 - [x] Metal Toolchain action：probe 移到最前面，toolchain 已存在時不解析 Xcode／不查 cache；cache key 加入 `runner.arch` 與 Xcode build。
-- [x] ReplyKit RTMP session 初階抽取：`RTMPConnection`／`RTMPStream`、`startRTMP` 與重連狀態移到 `BroadcastSession`；`SampleHandler` 以代理存取，關閉流程暫留原處；尚未 push／CI／實機驗證。
+- [x] ReplyKit RTMP session：`RTMPConnection`／`RTMPStream`、`startRTMP`、重連狀態與 `close()` 的 stream → mixer → connection 收尾移到 `BroadcastSession`；`SampleHandler` 只保留處理器與 lease 清理；尚未 push／CI／實機驗證。
 - [x] 分段錄影合併去重：同群組已有完成的合併檔時重用，不再產生第二個同內容 MP4；`[RecordingMerge]` 加入 `path=`。
 - [x] 本地錄影群組在已有合併檔時顯示「已合併，原片段保留」；合併檔位於同一群組內，標示「整場合併影片（原片段保留）」並顯示 UUID。
 - [x] 分段片段若影片尾端比音訊少超過 2 秒，標記 `qualityIssue` 並跳過自動合併，避免產出凍結影片；原片段保留。

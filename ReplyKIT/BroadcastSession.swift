@@ -138,6 +138,20 @@ final class BroadcastSession: @unchecked Sendable {
 
     }
 
+    /// 關閉順序與原本 SampleHandler 一致：stream → mixer → connection。
+    func close() async {
+        if let stream = rtmpStream {
+            _ = try? await stream.close()
+            await host?.mediaMixer.removeOutput(stream)
+        }
+
+        await host?.mediaMixer.stopRunning()
+        _ = try? await connection?.close()
+
+        rtmpStream = nil
+        connection = nil
+    }
+
     private func notifyReconnectStatus(_ status: ReconnectStatus, attempt: Int = 0) {
         let payload: [String: Any] = [
             "type": "reconnectStatus",
