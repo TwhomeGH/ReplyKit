@@ -26,11 +26,41 @@ extension homeView {
                             let ready = await SocketServer.shared.prepareForBroadcastAndWaitReady()
                             guard ready else {
                                 sendlog(title: "BroadcastButton", message: "SocketServer listener not ready, cancel broadcast trigger")
+                                socketHandshakeMessage = "Socket listener 尚未就緒，已取消啟動直播。"
+                                socketHandshakeAlert = true
                                 return
                             }
-                            await MainActor.run {
-                                guard !capture.isBusy else { return }
+
+                            // ready 只代表 listener state；再用 loopback probe 確認真的能 accept。
+                            var probed = await SocketServer.shared.probeListener()
+                            if !probed {
+                                sendlog(title: "BroadcastButton", message: "Socket probe failed, restarting listener")
+                                await SocketServer.shared.restartListener(reason: "broadcastPreflightProbe")
+                                try? await Task.sleep(nanoseconds: 500_000_000)
+                                probed = await SocketServer.shared.probeListener()
+                            }
+                            guard probed else {
+                                socketHandshakeMessage = "Socket probe 失敗，listener 可能已失效。請稍後重試或到 Socket 連線頁重新啟動。"
+                                socketHandshakeAlert = true
+                                return
+                            }
+
+                            // 系統 picker 會讓 App 進入 inactive；先取得短暫背景窗口，
+                            // 讓 extension 有時間完成第一次 socket 握手。
+                            let triggered = await MainActor.run { () -> Bool in
+                                guard !capture.isBusy else { return false }
+                                BackgroundTaskManager.shared.beginSocketHandshakeWindow(timeout: 30)
                                 BroadcastButton.Coordinator.trigger()
+                                return true
+                            }
+                            guard triggered else { return }
+
+                            let connected = await SocketServer.shared.waitForAcceptedConnection(timeout: 30)
+                            BackgroundTaskManager.shared.endSocketHandshakeWindow(reason: connected ? "connected" : "timeout")
+                            if !connected {
+                                sendlog(title: "BroadcastButton", message: "No extension socket connection within 30s")
+                                socketHandshakeMessage = "已開啟廣播選擇器，但 30 秒內沒有收到擴展連線。請確認已選擇 ReplyKit，或重試。"
+                                socketHandshakeAlert = true
                             }
                         }
                     }) {
@@ -44,6 +74,11 @@ extension homeView {
                     }
                     .disabled(capture.isBusy)
                     .padding(.horizontal)
+                    .alert("直播啟動失敗", isPresented: $socketHandshakeAlert) {
+                        Button("好", role: .cancel) {}
+                    } message: {
+                        Text(socketHandshakeMessage)
+                    }
 
 #endif
 

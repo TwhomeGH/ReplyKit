@@ -17,6 +17,9 @@ import Foundation
 
     @State var showAlert = false
     @State var showLocalAlert = false
+    /// 直播啟動前的 socket 預檢／握手失敗提示；與權限提示分開。
+    @State var socketHandshakeAlert = false
+    @State var socketHandshakeMessage = ""
 
     @State var micStatus = "未知狀態"
 

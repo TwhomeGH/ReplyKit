@@ -27,6 +27,25 @@ struct SocketServerHealth: Sendable {
     }
 }
 
+/// 保證 loopback probe 的 continuation 只恢復一次。
+private final class ProbeCompletion: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Bool, Never>?
+
+    init(_ continuation: CheckedContinuation<Bool, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume(_ value: Bool) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let continuation else { return false }
+        self.continuation = nil
+        continuation.resume(returning: value)
+        return true
+    }
+}
+
 /// 主 App 的換行分隔 JSON Socket 服務，負責 listener、連線生命週期與訊息分派。
 /// 連線及收送緩衝主要由 queue 管理；@unchecked Sendable 並不代表所有狀態已隔離。
 class SocketServer:ObservableObject, @unchecked Sendable {
@@ -46,6 +65,10 @@ class SocketServer:ObservableObject, @unchecked Sendable {
     private var healthLastLog: Double?
     private var healthCounters = SocketServerHealth()
     private var healthInFlight: [ObjectIdentifier: (bytes: Int, started: Double)] = [:]
+    /// 只計算非 probe 的實際 client，避免 loopback probe 被當成擴展已連線。
+    private var clientConnections: Set<ObjectIdentifier> = []
+    private var connectionWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
+    private let serverInstanceID = UUID().uuidString
 
     /// 與頁面生命週期無關；每五秒取樣，每分鐘落檔，不輸出訊息正文或端點。
     /// 取樣間隔包含背景暫停，不能直接解讀為 socket 排程阻塞。
@@ -1274,6 +1297,10 @@ class SocketServer:ObservableObject, @unchecked Sendable {
 
 
             let connectionID = ObjectIdentifier(connection)
+            if type != "probe" {
+                clientConnections.insert(connectionID)
+                resumeConnectionWaiters(true)
+            }
             if ExternalLogPolicy.marksExtension(type) {
                 externalLogSessions.markExtension(connectionID)
                 updateExternalLogCount()
@@ -1321,6 +1348,16 @@ class SocketServer:ObservableObject, @unchecked Sendable {
 
             case "heartbeat":
                 sendlog(message: "收到 Socket 心跳｜\(connectionLogContext(connection))")
+
+            case "probe":
+                let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                let probeID = payload?["id"] as? String ?? ""
+                sendTo(connection, dictionary: [
+                    "type": "probeAck",
+                    "id": probeID,
+                    "serverInstanceID": serverInstanceID,
+                    "port": Int(listener?.port?.rawValue ?? 0)
+                ])
 
             case "StreamStarting":
                 sendlog(message: "直播開始")
@@ -1876,6 +1913,139 @@ class SocketServer:ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// 以 127.0.0.1 對自己的 listener 做一次完整 JSON round-trip。
+    /// listener.state == ready 只代表本地狀態；這個 probe 才驗證真的可 accept／回覆。
+    func probeListener(timeout: TimeInterval = 1.5) async -> Bool {
+        let port: UInt16? = await withCheckedContinuation { continuation in
+            queue.async { [weak self] in
+                continuation.resume(returning: self?.listener?.port?.rawValue)
+            }
+        }
+        guard let port, let endpoint = NWEndpoint.Port(rawValue: port) else {
+            logTo("[SocketProbe] result=failed reason=noListenerPort")
+            return false
+        }
+
+        let started = ProcessInfo.processInfo.systemUptime
+        let probeID = UUID().uuidString
+        return await withCheckedContinuation { continuation in
+            let completion = ProbeCompletion(continuation)
+            let connection = NWConnection(host: "127.0.0.1", port: endpoint, using: .tcp)
+
+            let finish: (Bool, String) -> Void = { [weak self] ok, detail in
+                guard completion.resume(ok) else { return }
+                connection.stateUpdateHandler = nil
+                connection.cancel()
+                let elapsed = ProcessInfo.processInfo.systemUptime - started
+                self?.logTo("[SocketProbe] port=\(port) result=\(ok ? "ok" : "failed") detail=\(detail) elapsed=\(String(format: "%.3f", elapsed))s")
+            }
+
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, error in
+                        if let error {
+                            finish(false, "receive=\(error.localizedDescription)")
+                            return
+                        }
+                        guard let data,
+                              let text = String(data: data, encoding: .utf8),
+                              text.contains("\"probeAck\"") else {
+                            finish(false, "invalidAck")
+                            return
+                        }
+                        finish(true, "probeAck")
+                    }
+
+                    let payload: [String: Any] = ["type": "probe", "id": probeID]
+                    guard let data = try? JSONSerialization.data(withJSONObject: payload) else {
+                        finish(false, "encodeFailed")
+                        return
+                    }
+                    var line = data
+                    line.append(0x0A)
+                    connection.send(content: line, completion: .contentProcessed { error in
+                        if let error {
+                            finish(false, "send=\(error.localizedDescription)")
+                        }
+                    })
+                case .failed(let error):
+                    finish(false, "state=\(error.localizedDescription)")
+                case .waiting:
+                    break
+                case .cancelled:
+                    finish(false, "cancelled")
+                default:
+                    break
+                }
+            }
+
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + timeout) {
+                finish(false, "timeout")
+            }
+        }
+    }
+
+    /// 等待 extension 送來第一個非 probe 訊息；不會把 loopback probe 當成擴展連線。
+    func waitForAcceptedConnection(timeout: TimeInterval = 30) async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                if !self.clientConnections.isEmpty {
+                    continuation.resume(returning: true)
+                    return
+                }
+
+                let id = UUID()
+                self.connectionWaiters[id] = continuation
+                self.logTo("[SocketHandshake] waiting for extension connection timeout=\(Int(timeout))s")
+                self.queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                    guard let self else { return }
+                    guard let waiter = self.connectionWaiters.removeValue(forKey: id) else { return }
+                    self.logTo("[SocketHandshake] wait timeout")
+                    waiter.resume(returning: false)
+                }
+            }
+        }
+    }
+
+    /// 由 probe 失敗觸發；只在非擷取狀態重建 listener，避免中斷進行中的直播。
+    func restartListener(reason: String) async {
+        let captureActive = await MainActor.run { UIScreen.main.isCaptured }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            performOnQueue { [weak self] in
+                guard let self else {
+                    continuation.resume()
+                    return
+                }
+                guard !captureActive else {
+                    self.logTo("[SocketProbe] restart skipped reason=\(reason) captureActive=true")
+                    continuation.resume()
+                    return
+                }
+                self.logTo("[SocketProbe] restart reason=\(reason) previousState=\(self.recoveryState)")
+                self.stopInternal()
+                self.wantsRunning = true
+                self.recoveryBlocked = false
+                self.createListener()
+                continuation.resume()
+            }
+        }
+    }
+
+    private func resumeConnectionWaiters(_ result: Bool) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        let waiters = connectionWaiters
+        connectionWaiters.removeAll()
+        for waiter in waiters.values {
+            waiter.resume(returning: result)
+        }
+    }
+
     func broadcastPushState(key: String, value: Bool) {
         let payload: [String: Any] = ["type": "pushState", "key": key, "value": value]
         performOnQueue { [weak self] in
@@ -1904,6 +2074,7 @@ class SocketServer:ObservableObject, @unchecked Sendable {
         connection.cancel()
 
         connections[id] = nil
+        clientConnections.remove(id)
         updateExternalLogCount()
         receiveBuffers[id] = nil
         receiveOffsets[id] = nil
@@ -1940,6 +2111,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
             }
             self.stopKeepaliveTimer()
             self.connections.removeAll()
+            self.clientConnections.removeAll()
+            self.resumeConnectionWaiters(false)
             self.updateExternalLogCount()
             self.receiveBuffers.removeAll()
             self.receiveOffsets.removeAll()
@@ -2009,6 +2182,7 @@ class SocketServer:ObservableObject, @unchecked Sendable {
             conn.stateUpdateHandler = nil
             conn.cancel()
             connections[id] = nil
+            clientConnections.remove(id)
         updateExternalLogCount()
             receiveBuffers[id] = nil
             receiveOffsets[id] = nil
@@ -2076,6 +2250,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
 
         stopKeepaliveTimer()
         connections.removeAll()
+        clientConnections.removeAll()
+        resumeConnectionWaiters(false)
         updateExternalLogCount()
         receiveBuffers.removeAll()
         receiveOffsets.removeAll()

@@ -1,5 +1,14 @@
 # 變更歷史
 
+## 2026.12.09 Socket 啟動握手窗口與 loopback probe（GMT+8）
+
+- 按下 ReplayKit 直播前先取得 `SocketHandshakeWindow` 背景任務，讓 extension 有時間完成第一次 socket 握手；30 秒內沒有收到非 probe client 訊息會結束窗口並提示。
+- 新增 `SocketServer.probeListener()`：對 `127.0.0.1:<actualPort>` 做一次 JSON probe／probeAck round-trip；probe 失敗才重建 listener，避免把 `listener.state == .ready` 當成端對端健康。
+- App 回到前景與 BGTask refresh 也會 probe；BGTask probe 失敗時觸發 `restartListener`。擷取進行中不重建 listener。
+- `SocketServer` 分開追蹤 probe 與實際 client，probe 不會被 `waitForAcceptedConnection` 誤認為 extension 已連線。
+- 按下直播失敗會顯示提示，不再只寫 log；`prepareForBroadcastAndWaitReady` 失敗、probe 失敗與 30 秒無連線都有訊息。
+- 本地 `swiftc -parse`、scoped diagnostics 通過；未 push、未跑 CI、未實機驗證。
+
 ## 2026.12.09 抽出音訊混音時鐘政策（GMT+8）
 
 - 新增 `SharedCapture/CaptureAudioRoutingPolicy.swift`，把 `mainTrack`／`outputFormatTrack` 的決策集中成純邏輯：`.microphoneWhenAvailable` 與 `.appTrack` 兩種偏好。

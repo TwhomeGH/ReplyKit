@@ -79,6 +79,11 @@ struct ContentView: View {
       case .active:
 
         SocketServer.shared.ensureRunning()
+        Task {
+            let alive = await SocketServer.shared.probeListener()
+            guard !alive else { return }
+            await SocketServer.shared.restartListener(reason: "foregroundProbe")
+        }
 
         if pageState.onlogPage {
           if onlogPage == false {
