@@ -1,3 +1,4 @@
+import Foundation
 import HaishinKit
 import Testing
 @testable import liveAPP
@@ -9,6 +10,7 @@ struct AudioMixerRoutingTests {
 
         #expect(settings.mainTrack == 1)
         #expect(settings.outputFormatTrack == 0)
+        #expect(settings.sampleRate == 48_000)
         #expect(settings.tracks[0] != nil)
         #expect(settings.tracks[1] != nil)
     }
@@ -19,8 +21,30 @@ struct AudioMixerRoutingTests {
 
         #expect(settings.mainTrack == 0)
         #expect(settings.outputFormatTrack == 0)
+        #expect(settings.sampleRate == 48_000)
         #expect(settings.tracks[0] != nil)
         #expect(settings.tracks[1] == nil)
+    }
+
+
+    @Test func outputSampleRateDefaultsTo48kAndAccepts44k() {
+        let suite = "ReplyKitAudioSampleRateTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(StreamAudioSampleRate.load(from: defaults) == .hz48000)
+
+        defaults.set(StreamAudioSampleRate.hz44100.rawValue, forKey: StreamAudioSampleRate.storageKey)
+        #expect(StreamAudioSampleRate.load(from: defaults) == .hz44100)
+    }
+
+    @Test func explicitOutputSampleRateIsCarriedToMixerSettings() {
+        let settings = CaptureMediaPipeline.audioSettings(
+            from: AudioMixerSettings(),
+            microphone: true,
+            outputSampleRate: StreamAudioSampleRate.hz44100.sampleRate)
+
+        #expect(settings.sampleRate == 44_100)
     }
 }
 

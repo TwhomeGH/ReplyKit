@@ -551,10 +551,14 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         let diagnosticsProbe = StreamDiagnosticsProbe()
         streamDiagnosticsProbe = diagnosticsProbe
         await pipeline.mixer.addOutput(diagnosticsProbe)
-        var mixing = CaptureMediaPipeline.audioSettings(from: await pipeline.mixer.audioMixerSettings, microphone: filter.isMicrophoneEnabled)
+        let audioSampleRate = StreamAudioSampleRate.load(from: defaults).sampleRate
+        var mixing = CaptureMediaPipeline.audioSettings(
+            from: await pipeline.mixer.audioMixerSettings,
+            microphone: filter.isMicrophoneEnabled,
+            outputSampleRate: audioSampleRate)
         mixing.tracks[0]?.volume = Self.volume(defaults, key: "appVolume")
         mixing.tracks[1]?.volume = Self.volume(defaults, key: "micVolume")
-        sendlog(message: "[CaptureAudioSettings] session=\(session) streaming=\(mode.wantsStreaming) recording=\(mode.wantsRecording) appVolume=\(mixing.tracks[0]?.volume ?? 0) micVolume=\(mixing.tracks[1]?.volume ?? 0) mainTrack=\(mixing.mainTrack) outputFormatTrack=\(mixing.outputFormatTrack) aec=\(mixing.isEchoCancellationEnabled) aecReference=\(mixing.echoCancellationReferenceTrack)")
+        sendlog(message: "[CaptureAudioSettings] session=\(session) streaming=\(mode.wantsStreaming) recording=\(mode.wantsRecording) appVolume=\(mixing.tracks[0]?.volume ?? 0) micVolume=\(mixing.tracks[1]?.volume ?? 0) mainTrack=\(mixing.mainTrack) outputFormatTrack=\(mixing.outputFormatTrack) sampleRate=\(audioSampleRate) aec=\(mixing.isEchoCancellationEnabled) aecReference=\(mixing.echoCancellationReferenceTrack)")
         await pipeline.mixer.setAudioMixerSettings(mixing)
         var videoMixing = await pipeline.mixer.videoMixerSettings
         videoMixing.mode = .passthrough

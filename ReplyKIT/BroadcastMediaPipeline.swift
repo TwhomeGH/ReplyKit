@@ -94,7 +94,8 @@ final class BroadcastMediaPipeline: @unchecked Sendable {
         var audioSettings = CaptureMediaPipeline.audioSettings(
             from: await mixer.audioMixerSettings,
             microphone: true,
-            preference: .appTrack)
+            preference: .appTrack,
+            outputSampleRate: RPConfig.shared.state.audioSampleRate)
 
         if RPConfig.shared.state.enableEchoFix {
 
@@ -116,7 +117,7 @@ final class BroadcastMediaPipeline: @unchecked Sendable {
 
         do {
             try await host.rtmpStream.setAudioSettings(audioSet)
-            sendlog(message: "Audio設定已套用: format=\(audioSet.format.audioDescription) bitrate=\(audioSet.bitRate / 1000)kbps policy=\(audioBitrate.rawValue)")
+            sendlog(message: "Audio設定已套用: format=\(audioSet.format.audioDescription) bitrate=\(audioSet.bitRate / 1000)kbps policy=\(audioBitrate.rawValue) sampleRate=\(RPConfig.shared.state.audioSampleRate)")
         } catch {
             sendlog(message: "Audio設定套用失敗: \(error)")
         }

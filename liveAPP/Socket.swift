@@ -1127,6 +1127,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
             "odstH": userDefaults?.object(forKey: "odstH") as? Int ?? 0,
             "streamFramePolicy": userDefaults?.string(forKey: StreamFramePolicy.storageKey)
                 ?? StreamFramePolicy.standard.rawValue,
+            "streamAudioSampleRate": userDefaults?.string(forKey: StreamAudioSampleRate.storageKey)
+                ?? StreamAudioSampleRate.hz48000.rawValue,
 
 
 

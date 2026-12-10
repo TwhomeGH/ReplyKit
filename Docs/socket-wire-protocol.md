@@ -212,11 +212,11 @@ App 會在本機解碼，不發出 HTTP 請求；只接受 `;base64`，拒絕 SV
 | 方向 | ↔ |
 | ------ | --- |
 | Request | `{"type":"requestRTMP"}` |
-| Response | `{"type":"RTMP","rtmpURL":String,"rtmpKey":String,"BitRate":Int,"dstW":Int,"dstH":Int,"odstW":Int,"odstH":Int,"Rotate":Int,"videoBuffer":Int,"useEnhancedRTMP":Bool?, ...}` |
+| Response | `{"type":"RTMP","rtmpURL":String,"rtmpKey":String,"BitRate":Int,"dstW":Int,"dstH":Int,"odstW":Int,"odstH":Int,"streamAudioSampleRate":String,"Rotate":Int,"videoBuffer":Int,"useEnhancedRTMP":Bool?, ...}` |
 | Server 行為 | 從 UserDefaults 讀取 RTMP 設定後回應 |
 | 用戶端行為 | 收到後套用到 `RPConfig.shared`，由開播流程在 publish 前套用 video settings |
 
-`dstW` / `dstH` 是 GPU 中間處理尺寸，`odstW` / `odstH` 是最終畫布與 encoder 輸出尺寸。完整設計見 [video-dimensions.md](video-dimensions.md)。
+`dstW` / `dstH` 是 GPU 中間處理尺寸，`odstW` / `odstH` 是最終畫布與 encoder 輸出尺寸。`streamAudioSampleRate` 是 Mixer 輸出取樣率（`48000`／`44100`），由 HaishinKit 重取樣，不是 App／Mic 來源格式。完整設計見 [video-dimensions.md](video-dimensions.md)。
 
 ---
 

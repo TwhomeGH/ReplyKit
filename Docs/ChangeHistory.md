@@ -1,5 +1,14 @@
 # 變更歷史
 
+## 2026.12.10 新增 Mixer 輸出取樣率設定（GMT+8）
+
+- 新增 `StreamAudioSampleRate`：`48000`（預設）／`44100`，儲存於 `streamAudioSampleRate`。
+- 「音訊設定」新增「Mixer 輸出取樣率」入口；說明由 HaishinKit 重取樣，不改 App／Mic 來源格式，下次開播生效。
+- `CaptureMediaPipeline.audioSettings` 將值寫入 `AudioMixerSettings.sampleRate`；SCK 與 ReplayKit 共用同一份政策。
+- ReplayKit Socket RTMPConfig 與 `RPConfig` 新增 `streamAudioSampleRate`，側載模式也能把設定帶進 extension。
+- 非敏感設定備份納入 `streamAudioSampleRate`；診斷可對照每軌來源、轉換輸出與 Mixer 輸出。
+- 新增 `AudioMixerRoutingTests` 的 48k 預設、44.1k 覆寫與讀取測試；本地 Swift parse／JSON／Markdown 通過，未 push、未跑 CI、未實機驗證。
+
 ## 2026.12.10 區分裝置診斷的 App／Mic 來源與轉換格式（GMT+8）
 
 - `AudioTrackDiagnostics` 新增 `inputFormat`／`outputFormat`，由 HaishinKit `AudioPipelineDiagnostics.Converter` 既有的來源與輸出格式帶入。

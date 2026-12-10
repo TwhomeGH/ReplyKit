@@ -706,6 +706,8 @@ final class RPConfig {
         var streamFramePolicy: String = StreamFramePolicy.standard.rawValue
 
         // 音訊處理
+        /// Mixer 輸出取樣率；由 HaishinKit 重取樣，預設 48 kHz。
+        var audioSampleRate: Float64 = StreamAudioSampleRate.defaultRate
         var AppVolume : Double = 1.0
         var MicVolume : Double = 1.0
 
@@ -812,6 +814,7 @@ final class RPConfig {
                      ODWidth:Int? = nil,
                      ODHeight:Int? = nil,
                      streamFramePolicy:String? = nil,
+                     audioSampleRate:Float64? = nil,
                       KeyFrameInterval:Int? = nil,
                       enableRTMPLog:Bool? = nil,
                       ) {
@@ -911,6 +914,12 @@ final class RPConfig {
                     ?? StreamFramePolicy.standard.rawValue
             }
 
+            if let audioSampleRate = audioSampleRate {
+                self.state.audioSampleRate = audioSampleRate > 0
+                    ? audioSampleRate
+                    : StreamAudioSampleRate.defaultRate
+            }
+
             if let KeyFrameInterval = KeyFrameInterval {
                 self.state.KeyFrameInterval = KeyFrameInterval
             }
@@ -1006,6 +1015,8 @@ final class RPConfig {
             ODHeight:SharedDefaults.group?.integer(forKey: "odstH") ?? 0,
             streamFramePolicy: SharedDefaults.group?.string(forKey: StreamFramePolicy.storageKey)
                 ?? StreamFramePolicy.standard.rawValue,
+            audioSampleRate: StreamAudioSampleRate.load(
+                from: SharedDefaults.group ?? .standard).sampleRate,
             
             // 音訊音量
             AppVolume:(SharedDefaults.group?.object(forKey: "appVolume") as? Double) ?? 1.0,

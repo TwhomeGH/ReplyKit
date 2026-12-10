@@ -365,6 +365,8 @@ AAC 端同理：AAC 需要固定 1024 幀 PCM 才產出一個 packet，部分幀
 
 `CaptureMediaPipeline.audioSettings` 在麥克風開啟時把 Mixer `mainTrack` 設為 mic（track 1），麥克風關閉時才用 App（track 0）。`outputFormatTrack` 固定為 App 軌，因此 2 聲道輸出不會因時鐘切換被壓成 mono。
 
+Mixer 輸出取樣率由 `streamAudioSampleRate` 決定，預設 48 kHz，可選 44.1 kHz。這個值寫入 `AudioMixerSettings.sampleRate`，HaishinKit 的 AVAudioConverter 負責把 App／Mic 各自的來源（例如 ReplayKit App 44.1k、Mic 48k）重取樣到同一個輸出格式；不改寫來源。裝置診斷會分別顯示每軌 `inputFormat`、`outputFormat` 與 Mixer 輸出，避免把三者混在一起。
+
 原因：SCK 的 App 軌可能沒有實際聲音，但仍持續以靜音 callback 輸出；若 mic 是非主軌，`AudioMixerByMultiTrack` 會持續把 mic align 到 App 播放頭，來源時鐘略有差異時就丟棄 mic 樣本，聽感變成斷斷續續。mic 停止或關閉超過門檻時，底層 `activeClockTrack` 仍會 fallback 到 App 軌。
 
 #### 修正後行為

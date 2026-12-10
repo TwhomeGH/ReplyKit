@@ -1415,6 +1415,34 @@
     }
   },
 
+  "audio.sampleRate.title": {
+    "localizations": {
+      "zh-Hant": { "stringUnit": { "state": "translated", "value": "Mixer 輸出取樣率" } },
+      "en": { "stringUnit": { "state": "translated", "value": "Mixer output sample rate" } },
+      "ja": { "stringUnit": { "state": "translated", "value": "ミキサー出力サンプルレート" } }
+    }
+  },
+  "audio.sampleRate.help": {
+    "localizations": {
+      "zh-Hant": { "stringUnit": { "state": "translated", "value": "ReplayKit 與 ScreenCaptureKit 共用；由 HaishinKit Mixer 重取樣，不會修改 App／Mic 的來源格式。預設 48 kHz，下次開播生效。" } },
+      "en": { "stringUnit": { "state": "translated", "value": "Shared by ReplayKit and ScreenCaptureKit. HaishinKit resamples the mixer output; App/Mic source formats are unchanged. Defaults to 48 kHz; applies on the next stream." } },
+      "ja": { "stringUnit": { "state": "translated", "value": "ReplayKit と ScreenCaptureKit で共通です。HaishinKit がミキサー出力を再サンプリングし、App／Mic の入力形式は変更しません。既定は 48 kHz、次回配信から適用されます。" } }
+    }
+  },
+  "audio.sampleRate.44100": {
+    "localizations": {
+      "zh-Hant": { "stringUnit": { "state": "translated", "value": "44.1 kHz" } },
+      "en": { "stringUnit": { "state": "translated", "value": "44.1 kHz" } },
+      "ja": { "stringUnit": { "state": "translated", "value": "44.1 kHz" } }
+    }
+  },
+  "audio.sampleRate.48000": {
+    "localizations": {
+      "zh-Hant": { "stringUnit": { "state": "translated", "value": "48 kHz（預設）" } },
+      "en": { "stringUnit": { "state": "translated", "value": "48 kHz (default)" } },
+      "ja": { "stringUnit": { "state": "translated", "value": "48 kHz（既定）" } }
+    }
+  },
   "audio.bitrate.title": {
     "localizations": {
       "zh-Hant": {
