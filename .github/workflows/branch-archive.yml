@@ -94,11 +94,11 @@ jobs:
         uses: ./.github/actions/setup-metal-toolchain
 
       - name: Resolve SwiftPM dependencies
-        run: |
-          xcodebuild -clonedSourcePackagesDirPath "$BUILD_INFO_PACKAGES_DIR" \
-            -resolvePackageDependencies \
-            -project liveAPP.xcodeproj -scheme liveAPP \
-            -onlyUsePackageVersionsFromResolvedFile
+        uses: ./.github/actions/resolve-swiftpm
+        with:
+          project: liveAPP.xcodeproj
+          scheme: liveAPP
+          packages-dir: ${{ env.BUILD_INFO_PACKAGES_DIR }}
 
       - name: Archive unsigned app
         env:

@@ -57,12 +57,12 @@ jobs:
         uses: ./.github/actions/setup-metal-toolchain
 
       - name: Resolve locked package versions
-        run: |
-          set -o pipefail
-          mkdir -p TestResults
-          xcodebuild -clonedSourcePackagesDirPath "$BUILD_INFO_PACKAGES_DIR" -resolvePackageDependencies \
-            -project liveAPP.xcodeproj -scheme liveAPP \
-            -onlyUsePackageVersionsFromResolvedFile 2>&1 | tee TestResults/resolve.log
+        uses: ./.github/actions/resolve-swiftpm
+        with:
+          project: liveAPP.xcodeproj
+          scheme: liveAPP
+          packages-dir: ${{ env.BUILD_INFO_PACKAGES_DIR }}
+          log-path: TestResults/resolve.log
 
       - name: Verify simulator selector
         run: python3 Scripts/test_select_test_simulator.py

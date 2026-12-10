@@ -134,12 +134,11 @@ jobs:
 
       # 2️⃣.5 Force resolve dependencies to locked revision
       - name: Resolve SwiftPM dependencies
-        run: |
-          echo "Resolving Swift Package Manager dependencies to locked revisions"
-          xcodebuild -clonedSourcePackagesDirPath "$BUILD_INFO_PACKAGES_DIR" -resolvePackageDependencies -project liveAPP.xcodeproj -scheme liveAPP \
-            -onlyUsePackageVersionsFromResolvedFile
-        env:
+        uses: ./.github/actions/resolve-swiftpm
+        with:
+          project: liveAPP.xcodeproj
           scheme: ${{ steps.scheme.outputs.scheme }}
+          packages-dir: ${{ env.BUILD_INFO_PACKAGES_DIR }}
 
       - name: Fast compile 編譯檢查
         id: fast_build

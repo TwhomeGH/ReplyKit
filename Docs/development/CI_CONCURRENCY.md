@@ -10,6 +10,20 @@
 - Pages 部署 job 有 15 分鐘 job timeout；`actions/deploy-pages` 另有 10 分鐘輪詢 timeout。兩者用來解除卡在 `in_progress` 時對 concurrency 的佔用。
 - 已在跑的舊版部署不會套用新的 timeout；若目前卡住，先在 Actions 取消該舊 run。環境 deployment 若仍顯示進行中，需由 repo 管理員在 GitHub 環境／部署 API 標記失敗或 inactive，再重跑部署。
 
+## SwiftPM binaryTarget 下載失敗（504）
+
+`libsrt.xcframework.zip` 等 binaryTarget 由 GitHub Releases 下載時，偶爾會回 `badResponseStatusCode(504)`；artifact 本身仍存在，這是暫態/CDN 問題，不是版本刪除。
+
+`Resolve SwiftPM dependencies` 可能在任何 binaryTarget 下載階段失敗，即使目前 scheme 只使用 RTMP、沒有 link SRT。
+
+CI 的處理：
+
+- `.github/actions/resolve-swiftpm` 以 `Package.resolved` hash 快取 `~/Library/Caches/org.swift.swiftpm` 與 SourcePackages。
+- `xcodebuild -resolvePackageDependencies` 最多重試 3 次，失敗間隔 20／40 秒；仍失敗才讓 job 失敗。
+- `unit-tests.yml`、`main.yml`、`branch-archive.yml`、`documentation.yml` 共用這個 action，避免四份重複的 resolve 邏輯。
+
+長期若要避免 RTMP-only App 下載 SRT/RTC binary，應把 `SRTHaishinKit`／`RTCHaishinKit` 拆成獨立 package；不要直接把 binary commit 進 HaishinKit repo。
+
 ## 限制與驗收
 
 - 這是新執行取代舊執行，不是固定等待幾分鐘的防抖。取消不會回滾已建立的 tag、Release 或已上傳的檔案。
