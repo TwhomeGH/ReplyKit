@@ -23,3 +23,48 @@ struct AudioMixerRoutingTests {
         #expect(settings.tracks[1] == nil)
     }
 }
+
+/// 確認設備資訊能區分每個音軌的來源格式與轉換後格式。
+struct StreamDiagnosticsAudioFormatTests {
+    @Test func trackFormatsArePreserved() {
+        let track = AudioPipelineDiagnostics.Track(
+            trackId: 0,
+            outputFrames: 0,
+            resampleNoDataCount: 0,
+            alignDroppedSamples: 0,
+            alignInsertedSamples: 0,
+            overflowDroppedSamples: 0,
+            skipInsertedSamples: 0,
+            ringBufferCounts: 0,
+            alignFireCount: 0,
+            lastAlignDiff: 0,
+            converter: .init(inputFormat: "app 44100 Hz", outputFormat: "mixer 48000 Hz"))
+
+        let mapped = StreamDiagnosticsSnapshot.audioTrackDiagnostics(from: [track])
+
+        #expect(mapped.count == 1)
+        #expect(mapped[0].inputFormat == "app 44100 Hz")
+        #expect(mapped[0].outputFormat == "mixer 48000 Hz")
+    }
+
+    @Test func emptyFormatsRemainUnknown() {
+        let track = AudioPipelineDiagnostics.Track(
+            trackId: 1,
+            outputFrames: 0,
+            resampleNoDataCount: 0,
+            alignDroppedSamples: 0,
+            alignInsertedSamples: 0,
+            overflowDroppedSamples: 0,
+            skipInsertedSamples: 0,
+            ringBufferCounts: 0,
+            alignFireCount: 0,
+            lastAlignDiff: 0,
+            converter: .empty)
+
+        let mapped = StreamDiagnosticsSnapshot.audioTrackDiagnostics(from: [track])
+
+        #expect(mapped.count == 1)
+        #expect(mapped[0].inputFormat == nil)
+        #expect(mapped[0].outputFormat == nil)
+    }
+}

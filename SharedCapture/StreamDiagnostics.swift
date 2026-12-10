@@ -85,6 +85,10 @@ struct StreamDiagnosticsSnapshot: Codable, Sendable {
     struct AudioTrackDiagnostics: Codable, Sendable, Identifiable {
         let trackId: UInt8
         let status: String
+        /// Mixer 前的來源格式；用來區分 App／Mic 的來源取樣率與聲道。
+        let inputFormat: String?
+        /// 該軌經 AVAudioConverter 後交付 Mixer 的格式。
+        let outputFormat: String?
         let convertCalls: Int
         let noDataNowCalls: Int
         let inputRanDryCalls: Int
@@ -129,6 +133,8 @@ struct StreamDiagnosticsSnapshot: Codable, Sendable {
             AudioTrackDiagnostics(
                 trackId: track.trackId,
                 status: track.converter.lastStatus,
+                inputFormat: track.converter.inputFormat.isEmpty ? nil : track.converter.inputFormat,
+                outputFormat: track.converter.outputFormat.isEmpty ? nil : track.converter.outputFormat,
                 convertCalls: track.converter.convertCalls,
                 noDataNowCalls: track.converter.noDataNowCalls,
                 inputRanDryCalls: track.converter.inputRanDryCalls,

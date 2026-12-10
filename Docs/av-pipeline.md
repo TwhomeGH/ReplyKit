@@ -704,6 +704,8 @@ SampleHandler.logAudioHealthIfNeeded()  (每幀，ReplayKit queue)
 - `converterRebuilds`、`lastStatus`、`lastError`
 - `inputFormat`／`outputFormat`
 
+主 App 的 `StreamDiagnosticsSnapshot.AudioTrackDiagnostics` 會帶入這兩個欄位，讓設備資訊能逐軌區分「App／Mic 來源格式」與「該軌轉換後交付 Mixer 的格式」；Mixer 最終輸出另看 `mixerAudio` 與 `mixerAudioSampleRate`。
+
 這是為了區分：
 
 - 正常的 `.noDataNow`：等待下一個完整 1024 frame，不代表故障。

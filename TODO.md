@@ -511,3 +511,4 @@ API 遷移屬後續技術評估，不作為以上功能完成的條件；需要�
 - [x] 預設影片碼率統一：UI、Socket、RPConfig 與編碼 fallback 共用 `StreamBitrateDefaults.defaultVideoBitrate=6000 kbps`；尚未 push／CI／實機驗證。
 - [x] ReplayKit 輸出畫布政策：`StreamFramePolicy` 移入 SharedCapture，Socket 傳遞 `streamFramePolicy`，一般模式固定 1920x1080；尚未 push／CI／實機驗證。
 - [x] `CaptureStreamGeometry` 擴充 `outputSource`／`fillsCanvas`，並收斂 ReplayKit／SCK 的幾何消費端；AD 不再作最終輸出；`standardFill` 已接入 GPU／CPU rotator，待實機驗證。
+- [x] 設備資訊音訊診斷區分 App／Mic 來源格式與轉換輸出；尚未改 HaishinKit 輸出取樣率政策。

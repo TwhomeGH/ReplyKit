@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.10 區分裝置診斷的 App／Mic 來源與轉換格式（GMT+8）
+
+- `AudioTrackDiagnostics` 新增 `inputFormat`／`outputFormat`，由 HaishinKit `AudioPipelineDiagnostics.Converter` 既有的來源與輸出格式帶入。
+- 「Audio Pipeline · 混音輸出」的音訊轉換器區塊改為逐軌顯示「來源格式」與「轉換輸出」，避免把 App 44.1k、Mic 48k、Mixer 48k 混在一起看。
+- 格式與編碼區塊的標籤改為「Mixer 輸出格式（混合後）」「Mixer 輸出取樣率」「AAC 編碼設定」「AAC 壓縮輸出格式」。
+- 新增 `StreamDiagnosticsAudioFormatTests` 驗證映射與空格式；文件 `DEVICE_DIAGNOSTICS.md` 同步說明三層格式。
+- 尚未改 HaishinKit 的輸出取樣率政策；本批只補觀測。未 push、未跑 CI。
+
 ## 2026.12.10 移除 unit-tests 的 test IPA 串接（GMT+8）
 
 - `unit-tests.yml` 移除 `package_test_ipa` 手動輸入與 downstream job；push／PR／workflow_call 都只負責測試。
