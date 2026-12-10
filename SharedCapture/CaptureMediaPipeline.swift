@@ -28,10 +28,19 @@ final class CaptureMediaPipeline: Sendable {
         let decision = CaptureAudioRoutingPolicy.resolve(
             microphone: microphone,
             preference: preference)
-        settings.mainTrack = decision.mainTrack
-        settings.outputFormatTrack = decision.outputFormatTrack
-        // 來源仍保留 App／Mic 原始格式；HaishinKit 依此值重取樣 Mixer 輸出。
-        settings.sampleRate = outputSampleRate
-        return settings
+        // AudioMixerSettings.sampleRate 是 let，必須用完整初始化器重建；
+        // 保留原本的 channels、isMuted、AEC 與最大聲道數。
+        let updated = AudioMixerSettings(
+            sampleRate: outputSampleRate,
+            channels: settings.channels,
+            isMuted: settings.isMuted,
+            mainTrack: decision.mainTrack,
+            outputFormatTrack: decision.outputFormatTrack,
+            tracks: settings.tracks,
+            isEchoCancellationEnabled: settings.isEchoCancellationEnabled,
+            echoCancellationReferenceTrack: settings.echoCancellationReferenceTrack)
+        var result = updated
+        result.maximumNumberOfChannels = settings.maximumNumberOfChannels
+        return result
     }
 }
