@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.11 SwiftPM binaryTarget 504：快取與重試（GMT+8）
+
+- 新增 `.github/actions/resolve-swiftpm`：以 `Package.resolved` hash 快取 `~/Library/Caches/org.swift.swiftpm` 與 SourcePackages，並對 `xcodebuild -resolvePackageDependencies` 最多重試 3 次（20／40 秒）。
+- `unit-tests.yml`、`main.yml`、`branch-archive.yml`、`documentation.yml` 的 resolve 步驟改用同一個 action；`unit-tests` 仍保留 `TestResults/resolve.log`。
+- 背景：`libsrt.xcframework.zip` 的 GitHub Releases 下載曾回 504；URL 重新檢查為 200、34,090,902 bytes，屬暫態/CDN 失敗，不是 artifact 被刪。
+- 這批只解 CI 韌性，沒有把 binary commit 進 HaishinKit，也沒有拆 SRT／RTC package；拆分為後續工作。
+- 本地 YAML 解析、action 輸入檢查與 Markdown 檢查通過；GitHub Actions 實跑待驗證。
+
 ## 2026.12.10 Build Test IPA 增加測試 gate（GMT+8）
 
 - `branch-archive.yml` 新增 `wait_for_tests` job，在 `ubuntu-latest` 等待同一 commit 的 `iOS Unit Tests` 完成；成功後才啟動 `xcode-27` build。
