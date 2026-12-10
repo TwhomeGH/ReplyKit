@@ -5,12 +5,6 @@ on:
   push:
     branches: ["**"]
   workflow_dispatch:
-    inputs:
-      package_test_ipa:
-        description: "測試成功後自動建立測試 IPA"
-        required: false
-        type: boolean
-        default: false
   workflow_call:
     inputs:
       ref:
@@ -251,12 +245,3 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # 測試成功後才執行，且只在手動觸發並勾選時建立測試 IPA。
-  # 這裡不重用 unit test 的 simulator 產物，因為那不能包成 device IPA。
-  package_test_ipa:
-    needs: tests
-    if: github.event_name == 'workflow_dispatch' && inputs.package_test_ipa
-    uses: ./.github/workflows/branch-archive.yml
-    with:
-      source_ref: ${{ inputs.ref || github.sha }}
-      label: test

@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.10 移除 unit-tests 的 test IPA 串接（GMT+8）
+
+- `unit-tests.yml` 移除 `package_test_ipa` 手動輸入與 downstream job；push／PR／workflow_call 都只負責測試。
+- `branch-archive.yml` 移除只為該 job 提供的 `workflow_call`；測試包仍由手動 `workflow_dispatch` 指定 `source_ref` 與 `label` 產生。
+- 更新 `Docs/development/README.md` 與 `TODO.md`；不影響 main 的 release 流程。
+- 本地 YAML／Markdown 檢查通過；未 push、未跑 CI。
+
 ## 2026.12.09 補強 standardFill 的 Metal 邊緣處理（GMT+8）
 
 - `Params` 新增 `fillsCanvas` 旗標；`rotateNV12_bilinear`／`rotateNV12_bicubic` 在 fill 模式將超出來源的座標 clamp 到邊緣，避免浮點誤差產生黑邊。
