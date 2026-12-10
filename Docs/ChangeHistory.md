@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.10 Build Test IPA 增加測試 gate（GMT+8）
+
+- `branch-archive.yml` 新增 `wait_for_tests` job，在 `ubuntu-latest` 等待同一 commit 的 `iOS Unit Tests` 完成；成功後才啟動 `xcode-27` build。
+- 新增 `require_passing_tests` 輸入，預設 true；找不到 run、測試失敗、取消或等待超過 45 分鐘都停止打包。緊急情況可明確關閉。
+- 等待工作不佔 macOS runner，避免 unit tests 與 Build Test IPA 同時搶 `xcode-27`。
+- 本地 YAML 解析與 Markdown 檢查通過；未 push、未跑 CI。
+
 ## 2026.12.10 新增 Mixer 輸出取樣率設定（GMT+8）
 
 - 新增 `StreamAudioSampleRate`：`48000`（預設）／`44100`，儲存於 `streamAudioSampleRate`。

@@ -15,16 +15,82 @@ on:
         description: "產物標籤（不含空白）"
         required: false
         default: "test"
+      require_passing_tests:
+        description: "要求同一 commit 的 iOS Unit Tests 成功後才打包"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: test-ipa-${{ inputs.source_ref }}
   cancel-in-progress: true
 
 jobs:
+  wait_for_tests:
+    if: ${{ inputs.require_passing_tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+    steps:
+      - name: Checkout source ref
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - name: Wait for matching iOS Unit Tests
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
+          echo "source_sha=${SHA}" >> "$GITHUB_STEP_SUMMARY"
+          for attempt in $(seq 1 80); do
+            RUN_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/unit-tests.yml/runs?per_page=100")"
+            LATEST="$(printf '%s' "$RUN_JSON" | jq -r --arg sha "$SHA" '
+              [.workflow_runs[] | select(.head_sha == $sha)]
+              | sort_by(.created_at) | last
+              | if . == null then "" else [.status, (.conclusion // ""), .html_url] | @tsv end')"
+            if [ -z "$LATEST" ]; then
+              echo "::error::找不到 commit ${SHA} 的 iOS Unit Tests run；請先執行 iOS Unit Tests，或明確設定 require_passing_tests=false。"
+              exit 1
+            fi
+            IFS=$'\t' read -r STATUS CONCLUSION URL <<< "$LATEST"
+            echo "attempt=${attempt} sha=${SHA} status=${STATUS} conclusion=${CONCLUSION} run=${URL}"
+            case "$STATUS" in
+              completed)
+                if [ "$CONCLUSION" = "success" ]; then
+                  echo "ok=true" >> "$GITHUB_OUTPUT"
+                  echo "iOS Unit Tests 成功：${URL}" >> "$GITHUB_STEP_SUMMARY"
+                  exit 0
+                fi
+                echo "::error::iOS Unit Tests 未通過（${CONCLUSION}）：${URL}"
+                exit 1
+                ;;
+              queued|in_progress|requested|waiting|pending)
+                ;;
+              *)
+                echo "::warning::未知的 Unit Tests status=${STATUS}，繼續等待"
+                ;;
+            esac
+            sleep 30
+          done
+          echo "::error::等待 iOS Unit Tests 超過 40 分鐘，停止打包。"
+          exit 1
+
   build:
+    needs: wait_for_tests
+    if: ${{ !inputs.require_passing_tests || needs.wait_for_tests.outputs.ok == 'true' }}
     runs-on: xcode-27
     timeout-minutes: 45
     env:
