@@ -46,7 +46,7 @@ struct AdOverlayQueueTests {
                           now: 10, active: true)
         _ = queue.enqueue(user: "u", text: "新", iconURL: nil, useTTS: false,
                           now: 12, active: true)
-        let next = queue.next(now: 12 + AdOverlayQueue.maxAge + 0.1)
+        let next = queue.next(now: 12 + AdOverlayQueue.maxAge)
         #expect(next?.text == "新")
         #expect(queue.droppedExpired == 1)
         #expect(queue.presented == 1)

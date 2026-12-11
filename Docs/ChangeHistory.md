@@ -1,5 +1,9 @@
 # 變更歷史
 
+## 2026.12.11 修正 AdOverlay 過期測試邊界（GMT+8）
+
+- `AdOverlayQueueTests.nextReturnsFIFOAndExpiresOldEntries` 原本用 `maxAge + 0.1`，會讓第二筆也超過 10 秒而被正確丟棄；改用 `maxAge` 邊界，反映「剛好 10 秒仍可取出」的契約。
+
 ## 2026.12.11 JSONDepth 深度語意與括號匹配（GMT+8）
 
 - 明確定義 `isSafe` 的 `limit` 為包含的最大深度：`maxDepth <= limit`；深度 3 的資料在 `limit:3` 安全、`limit:2` 不安全。
