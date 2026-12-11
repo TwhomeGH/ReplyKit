@@ -17,10 +17,16 @@ struct JSONDepthTests {
         #expect(JSONDepth.maxDepth(Data(#"{"a":1}}"#.utf8)) == nil)
     }
 
+    @Test func rejectsMismatchedBrackets() {
+        #expect(JSONDepth.maxDepth(Data(#"{"a":1]"#.utf8)) == nil)
+        #expect(JSONDepth.maxDepth(Data(#"[1}"#.utf8)) == nil)
+    }
+
     @Test func isSafeUsesRequestedLimit() {
         let data = Data(#"{"a":[{"b":1}]}"#.utf8)
-        #expect(JSONDepth.isSafe(data, limit: 4))
-        #expect(!JSONDepth.isSafe(data, limit: 3))
+        #expect(JSONDepth.maxDepth(data) == 3)
+        #expect(JSONDepth.isSafe(data, limit: 3))
+        #expect(!JSONDepth.isSafe(data, limit: 2))
         #expect(!JSONDepth.isSafe(Data(#"{"a":"unterminated}"#.utf8), limit: 32))
     }
 }

@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.11 JSONDepth 深度語意與括號匹配（GMT+8）
+
+- 明確定義 `isSafe` 的 `limit` 為包含的最大深度：`maxDepth <= limit`；深度 3 的資料在 `limit:3` 安全、`limit:2` 不安全。
+- `maxDepth` 改用括號 stack，遇到右括號必須與對應的左括號匹配；mismatch 回傳 nil，不再把左右不一致的資料視為平衡。
+- 更新 `JSONDepthTests` 的邊界與 mismatch 案例；本地以真實 `JSONDepth.swift` 編譯執行 9 項檢查通過。
+- 這批只修 JSONDepth 契約與測試，沒有改 Socket／MetricReports 的呼叫端行為。
+
 ## 2026.12.11 Mixer 輸出聲道改為主設定（GMT+8）
 
 - 新增 `StreamAudioChannels`（mono／stereo，預設 stereo）與 `streamAudioChannels` 設定；音訊設定頁可選擇 Mixer 輸出為 1ch 或 2ch。
