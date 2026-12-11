@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.11 Motion fixture 與 A1／A2 驗收工具（GMT+8）
+
+- 新增 `Scripts/motion_fixture.html` 與 `Scripts/motion_fixture.py`：走動時間碼、逐幀計數、移動條紋、旋轉方塊與每秒 1 kHz 嗶聲，作為 A1／A2／A5 的動態畫面來源。
+- 新增 `Scripts/verify_content_age.py`：解析 `[CaptureAge]`、`ContentSyncAudit`、`FrameRateRegime`、`CaptureStopTail`，區分 SCK 的 displayTime／unknown 與 ReplayKit 尚未證明的抓幀時間。
+- 新增 `Docs/development/MOTION_FIXTURE.md` 與離線 Python 測試；實際 log 驗證顯示 SCK `captureTimeSources{displayTime=67601}`、`contentAgeDropped=2`、`maxAge=0.253`，但 ReplayKit 仍是 unknown。
+- 依使用者要求先不 push、不觸發 CI；motion fixture 尚未做新的實機長錄影。
+
 ## 2026.12.11 音訊處理 UI 能力分流（GMT+8）
 
 - 音訊設定頁依目前 `captureBackend` 顯示 ReplayKit／ScreenCaptureKit 路徑，並顯示實際 AEC 引擎（HaishinKit mixer、ReplyKit DSP 或無）。

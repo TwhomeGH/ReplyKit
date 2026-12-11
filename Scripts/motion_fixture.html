@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ReplyKit Motion Fixture</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #050508; color: #fff; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #hud { position: fixed; left: 3vmin; bottom: 3vmin; padding: 1.2vmin 2vmin; background: #000b; border: 2px solid #fff; font-size: clamp(16px, 3vmin, 44px); line-height: 1.2; white-space: pre; }
+    #hint { position: fixed; right: 3vmin; top: 3vmin; padding: 1vmin 1.5vmin; background: #000a; border: 1px solid #888; font-size: clamp(12px, 1.8vmin, 22px); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="hint">點一下開始 · Space 暫停 · F 全螢幕 · R 重置</div>
+  <div id="hud">尚未開始</div>
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const hud = document.getElementById('hud');
+    const hint = document.getElementById('hint');
+    const params = new URLSearchParams(location.search);
+    const beepEnabled = params.get('beep') !== '0';
+    let started = false;
+    let paused = false;
+    let startAt = 0;
+    let pauseOffset = 0;
+    let lastWholeSecond = -1;
+    let audio = null;
+    let frames = 0;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(innerWidth * dpr));
+      canvas.height = Math.max(1, Math.floor(innerHeight * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    addEventListener('resize', resize);
+    resize();
+
+    async function ensureAudio() {
+      if (!beepEnabled || audio) return;
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      await audio.resume();
+    }
+
+    function beep(at) {
+      if (!audio) return;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 1000;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.18, at + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.055);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(at);
+      osc.stop(at + 0.07);
+    }
+
+    function draw(t) {
+      requestAnimationFrame(draw);
+      if (!started) return;
+      const now = paused ? pauseOffset : t - startAt;
+      const seconds = now / 1000;
+      const whole = Math.floor(seconds);
+      const justFlipped = whole !== lastWholeSecond;
+      if (!paused && justFlipped) {
+        lastWholeSecond = whole;
+        if (audio) beep(audio.currentTime + 0.01);
+      }
+      if (!paused) frames += 1;
+
+      const w = innerWidth, h = innerHeight;
+      const phase = (seconds * 0.35) % 1;
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, `hsl(${(seconds * 37) % 360} 55% 12%)`);
+      bg.addColorStop(1, `hsl(${(seconds * 37 + 140) % 360} 70% 20%)`);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // 連續移動的條紋：讓每一幀都有可辨識的內容變化。
+      const barWidth = Math.max(8, w * 0.012);
+      const shift = (seconds * 90) % (barWidth * 8);
+      ctx.globalAlpha = 0.65;
+      for (let x = -barWidth * 8 + shift; x < w + barWidth * 8; x += barWidth * 8) {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(x, 0, barWidth * 3, h);
+      }
+      ctx.globalAlpha = 1;
+
+      // 旋轉方塊與水平掃描線，利於看出 frame hold / content lag。
+      const cx = w * (0.5 + 0.28 * Math.sin(seconds * 1.3));
+      const cy = h * (0.5 + 0.22 * Math.cos(seconds * 1.7));
+      const size = Math.min(w, h) * 0.12;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(seconds * 1.1);
+      ctx.fillStyle = '#ff3b6b';
+      ctx.fillRect(-size / 2, -size / 2, size, size);
+      ctx.restore();
+
+      const scanY = (seconds * 0.43 % 1) * h;
+      ctx.fillStyle = '#00e5ff';
+      ctx.fillRect(0, scanY, w, Math.max(2, h * 0.004));
+
+      const flash = justFlipped ? Math.max(0, 1 - (seconds - whole) * 8) : 0;
+      ctx.strokeStyle = `rgba(255,255,255,${0.25 + flash * 0.75})`;
+      ctx.lineWidth = Math.max(4, w * 0.008);
+      ctx.strokeRect(0, 0, w, h);
+
+      hud.textContent = [
+        `TIME  ${seconds.toFixed(3)} s`,
+        `FRAME ${String(frames).padStart(6, '0')}`,
+        `BEEP  ${whole}s ${beepEnabled ? 'ON' : 'OFF'}`,
+        paused ? 'PAUSED' : 'RUNNING'
+      ].join('\n');
+    }
+    requestAnimationFrame(draw);
+
+    async function start() {
+      if (started) return;
+      await ensureAudio();
+      started = true;
+      startAt = performance.now();
+      hint.classList.add('hidden');
+    }
+
+    addEventListener('pointerdown', async () => { await start(); }, { passive: true });
+    addEventListener('keydown', async (event) => {
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (!started) { await start(); return; }
+        if (!paused) {
+          pauseOffset = performance.now() - startAt;
+          paused = true;
+        } else {
+          startAt = performance.now() - pauseOffset;
+          paused = false;
+        }
+      } else if (event.key.toLowerCase() === 'r') {
+        started = false; paused = false; startAt = 0; frames = 0;
+        lastWholeSecond = -1; pauseOffset = 0;
+        hud.textContent = '尚未開始';
+        hint.classList.remove('hidden');
+      } else if (event.key.toLowerCase() === 'f') {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen?.();
+      }
+    });
+  </script>
+</body>
+</html>

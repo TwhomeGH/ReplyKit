@@ -519,3 +519,4 @@ API 遷移屬後續技術評估，不作為以上功能完成的條件；需要�
 - [ ] ReplayKit 編碼前緩衝側載驗證：`replayKitVideoBufferMB` 已走 Socket 傳遞；待實機確認 UI 12 MB 時 log 出現 `bytes=0/12582912`，並檢查 `capacityDrops`／`expiredDrops`／`oversizedDrops`。
 - [ ] AEC 路徑驗證：原音／DSP × AEC ON／OFF 四組實機確認，預期 log `[AudioAEC] engine=haishinKitMixer|replayKitDSP|none`；DSP 模式不應再同時啟用 mixer AEC。
 - [ ] 音訊能力 UI 實機驗證：依 captureBackend 切換 ReplayKit／SCK，確認停用狀態、AEC 引擎說明與下一次推流生效文案；尚未 push。
+- [ ] Motion fixture 實機驗收：已建置 `Scripts/motion_fixture.py`／`verify_content_age.py`；待 SCK／ReplayKit 各錄一段動態畫面，確認 displayTime、contentAgeDropped／flush 與 A/V 對齊。

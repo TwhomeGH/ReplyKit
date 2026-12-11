@@ -35,6 +35,7 @@ Pages 沿用既有 `documentation.yml` 單一部署：DocC 模組保留原路徑
 | 文件 | 說明 |
 | ------ | ------ |
 | [crash-tracing.md](crash-tracing.md) | dSYM 崩潰追蹤工具（`crash_trace.py` / `crashlog_analyzer.py` 用法、UUID 驗證、死鎖分析） |
+| [MOTION_FIXTURE.md](development/MOTION_FIXTURE.md) | 走動時間碼／動畫 fixture，用於 A1 抓幀時間、A2 內容年齡與 A/V 對齊驗收 |
 | [cooperative-queue-stack-overflow.md](cooperative-queue-stack-overflow.md) | AsyncStream yield() 同步鏈造成 cooperative thread stack overflow |
 | [coroutine-frame-recursion.md](coroutine-frame-recursion.md) | Swift 協程幀分配器無窮遞迴 |
 | [generic-specialization-recursion.md](generic-specialization-recursion.md) | 泛型特化遞迴（ExpressibleByIntegerLiteral） |

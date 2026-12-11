@@ -1,0 +1,120 @@
+# Motion Fixture 與 A1／A2 驗收
+
+這份 fixture 用來取代靜態畫面測試。靜態畫面沒有新內容可以落後，不能證明抓幀時間、內容年齡閘門或 A/V 對齊；必須讓畫面持續有可辨識的變化。
+
+## 啟動
+
+```bash
+python Scripts/motion_fixture.py
+```
+
+預設開啟：
+
+```text
+http://127.0.0.1:8787/motion_fixture.html
+```
+
+也可以直接開 `Scripts/motion_fixture.html`。頁面操作：
+
+```text
+點一下      開始
+Space       暫停／繼續
+F           全螢幕
+R           重置
+```
+
+頁面包含：
+
+- 每秒變化的背景與移動條紋
+- 旋轉方塊與掃描線
+- 毫秒級 `TIME` 時間碼
+- 逐幀 `FRAME` 計數
+- 每秒一次的 1 kHz 嗶聲，與白色邊框閃爍對齊
+
+`?beep=0` 可關閉聲音；聲音需要點擊頁面後才會啟動。
+
+## 測試步驟
+
+1. 用全螢幕開啟 fixture。
+2. 選擇要驗證的來源：
+
+   ```text
+   ScreenCaptureKit（主 App）
+   ReplayKit（擴展）
+   ```
+
+3. 推流或錄影至少 60–120 秒，讓畫面持續有動作。
+4. 若要驗證 A2 的內容年齡閾值，搭配背景負載或長場次；單純播放 fixture 不一定會產生超過 200ms 的 stale。
+5. 結束後取得診斷 log。
+
+## 檢查工具
+
+```bash
+# 讓工具自己從 log 找來源
+python Scripts/verify_content_age.py <diagnostic.txt>
+
+# 只在要確認「這段真的是 SCK／ReplayKit」時加預期來源
+python Scripts/verify_content_age.py <diagnostic.txt> --expect-source sck
+python Scripts/verify_content_age.py <diagnostic.txt> --expect-source replaykit
+```
+
+`--source` 是 `--expect-source` 的舊別名。來源仍由 `[CaptureSource] backend=` 與 `[FrameRateRegime] source=` 自動判別；同一份 log 同時有 ReplayKit 與 SCK 時，取最後一段切換後的來源，避免混算兩種路徑。
+
+工具會列出：
+
+```text
+captureTimeSources
+captureAge
+contentAgeDrop / flush
+FrameRateRegime
+CaptureStopTail
+ageSkew
+```
+
+### A1 判讀
+
+```text
+SCK                                  ReplayKit
+captureTimeSources{displayTime=...}  captureTimeSources{unknown=...}
+```
+
+- SCK 應看到 `displayTime` 計數，且理想上 `unknown=0`。
+- ReplayKit 目前仍可能是 `unknown`；這代表 `originalTime.presentationTimeStamp` 尚未被證明是真正抓幀時間，不能把 `captureTime=sourcePTS` 當成同步正常。
+- `[CaptureClock] hostMinusUptime=...` 用來核對 displayTime 與 `ProcessInfo.systemUptime` 的時鐘差。
+
+### A2 判讀
+
+`[CaptureAge]` 摘要包含：
+
+```text
+samples=... contentAgeDropped=... threshold=0.200
+lastAge=... maxAge=... clockMissing=... pending=... flushes=...
+```
+
+- `contentAgeDropped > 0`：確實有 stale 影格在進入 mailbox／GPU 前被丟棄。
+- `maxAge > threshold` 但 `contentAgeDropped = 0`：檢查暖機、判斷路徑或 gate 位置。
+- `clockMissing > 0`：該幀沒有可信抓幀時間，不能解讀為新鮮。
+- `flush` 只在「先前丟過 stale，之後收到新鮮幀」時出現；單純長 gap 不會產生 flush。
+
+## 通過條件
+
+這是驗收工具，不是 CI 測試。建議共同條件：
+
+```text
+FrameRateRegime 維持 normal（或可解釋的 sourceIdle）
+CaptureStopTail verdict = withinOneSecond
+SCK captureTimeSources 有 displayTime
+ageSkew 沒有持續擴大
+A/V PTS 差 < 100ms
+畫面內容延遲 < 0.5s
+音訊沒有中途數位靜音
+```
+
+ReplayKit 的 A1 目前只能列為 **A1 未證明**，不能因為 log 有 `sourcePTS` 就判定抓幀時間已驗證。
+
+## 限制
+
+- 這不是 OCR 工具；時間碼與嗶聲主要供人眼／錄影比對。
+- 不會自動製造系統負載；A2 閾值需要真實負載或長場次。
+- 不能證明 GPU、RTMP 或伺服器端解碼正常。
+- 尚未修補 ReplayKit 的抓幀時間來源；此 fixture 只提供可重現的 motion 內容。
