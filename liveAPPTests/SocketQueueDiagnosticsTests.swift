@@ -17,12 +17,14 @@ struct SocketQueueDiagnosticsTests {
 
     @Test func countsOnlyWorkAtOrAboveThreshold() {
         var diagnostics = SocketQueueDiagnostics()
-        #expect(!diagnostics.recordWork(
-            operation: "fast", seconds: SocketQueueDiagnostics.slowWorkThreshold - 0.01))
+        let fast = diagnostics.recordWork(
+            operation: "fast", seconds: SocketQueueDiagnostics.slowWorkThreshold - 0.01)
+        #expect(!fast)
         #expect(diagnostics.slowWorkCount == 0)
 
-        #expect(diagnostics.recordWork(
-            operation: "slow", seconds: SocketQueueDiagnostics.slowWorkThreshold))
+        let slow = diagnostics.recordWork(
+            operation: "slow", seconds: SocketQueueDiagnostics.slowWorkThreshold)
+        #expect(slow)
         #expect(diagnostics.slowWorkCount == 1)
         #expect(diagnostics.lastSlowWork == "slow")
         #expect(diagnostics.lastSlowWorkSeconds == SocketQueueDiagnostics.slowWorkThreshold)
