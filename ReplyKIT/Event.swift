@@ -708,6 +708,8 @@ final class RPConfig {
         // 音訊處理
         /// Mixer 輸出取樣率；由 HaishinKit 重取樣，預設 48 kHz。
         var audioSampleRate: Float64 = StreamAudioSampleRate.defaultRate
+        /// Mixer 輸出聲道數；由主 App 設定或 Socket 傳入，預設 stereo。
+        var audioChannels: UInt32 = StreamAudioChannels.defaultChannels
         /// ReplayKit 擴展的編碼前原始影格 byte budget；由 Socket 覆寫側載設定。
         var replayKitVideoBufferMB: Int = VideoInputBufferSettings.replayKitDefaultMB
         var replayKitVideoBufferDurationMS: Int = VideoInputBufferSettings.replayKitDefaultDurationMS
@@ -818,6 +820,7 @@ final class RPConfig {
                      ODHeight:Int? = nil,
                      streamFramePolicy:String? = nil,
                      audioSampleRate:Float64? = nil,
+                     audioChannels:UInt32? = nil,
                      replayKitVideoBufferMB:Int? = nil,
                      replayKitVideoBufferDurationMS:Int? = nil,
                       KeyFrameInterval:Int? = nil,
@@ -925,6 +928,10 @@ final class RPConfig {
                     : StreamAudioSampleRate.defaultRate
             }
 
+            if let audioChannels = audioChannels {
+                self.state.audioChannels = audioChannels == 1 ? 1 : StreamAudioChannels.defaultChannels
+            }
+
             if let replayKitVideoBufferMB = replayKitVideoBufferMB {
                 self.state.replayKitVideoBufferMB = replayKitVideoBufferMB
             }
@@ -1029,6 +1036,8 @@ final class RPConfig {
                 ?? StreamFramePolicy.standard.rawValue,
             audioSampleRate: StreamAudioSampleRate.load(
                 from: SharedDefaults.group ?? .standard).sampleRate,
+            audioChannels: StreamAudioChannels.load(
+                from: SharedDefaults.group ?? .standard).channels,
             replayKitVideoBufferMB: VideoInputBufferSettings.load(
                 from: SharedDefaults.group ?? .standard, source: .replayKit).budgetMB,
             replayKitVideoBufferDurationMS: VideoInputBufferSettings.load(

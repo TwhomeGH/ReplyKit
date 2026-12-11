@@ -100,7 +100,7 @@ final class BroadcastMediaPipeline: @unchecked Sendable {
             microphone: true,
             preference: .microphoneWhenAvailable,
             outputSampleRate: RPConfig.shared.state.audioSampleRate,
-            outputChannels: StreamAudioChannels.load(from: SharedDefaults.group ?? .standard).channels)
+            outputChannels: RPConfig.shared.state.audioChannels)
 
         let aecEngine = AudioEchoCancellationPolicy.resolve(
             path: .replayKit,
@@ -123,7 +123,7 @@ final class BroadcastMediaPipeline: @unchecked Sendable {
 
         do {
             try await host.rtmpStream.setAudioSettings(audioSet)
-            sendlog(message: "Audio設定已套用: format=\(audioSet.format.audioDescription) bitrate=\(audioSet.bitRate / 1000)kbps policy=\(audioBitrate.rawValue) sampleRate=\(RPConfig.shared.state.audioSampleRate) channels=\(audioSettings.channels)")
+            sendlog(message: "Audio設定已套用: format=\(audioSet.format.audioDescription) bitrate=\(audioSet.bitRate / 1000)kbps policy=\(audioBitrate.rawValue) sampleRate=\(RPConfig.shared.state.audioSampleRate) channels=\(RPConfig.shared.state.audioChannels)")
         } catch {
             sendlog(message: "Audio設定套用失敗: \(error)")
         }

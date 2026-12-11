@@ -1116,6 +1116,7 @@ class SocketClient : @unchecked Sendable {
 
         let streamFramePolicy: String
         let streamAudioSampleRate: String
+        let streamAudioChannels: String
         let replayKitVideoBufferMB: Int
         let replayKitVideoBufferDurationMS: Int
 
@@ -1140,7 +1141,7 @@ class SocketClient : @unchecked Sendable {
             case type, rtmpURL, rtmpKey, BitRate, ChangeBit
             case isLowLatencyRateControlEnabled, allowFrameReordering, h264useCAVLC, vtSpeedPriority, useEnhancedRTMP, isOringinAudio
             case h264level, videoCodec, hevcLevel, BitRateMode, videoBuffer, useBic
-            case dstW, dstH, odstW, odstH, streamFramePolicy, streamAudioSampleRate, Rotate, RotateOriginal
+            case dstW, dstH, odstW, odstH, streamFramePolicy, streamAudioSampleRate, streamAudioChannels, Rotate, RotateOriginal
             case replayKitVideoBufferMB, replayKitVideoBufferDurationMS
             case enableEchoFix, enableNoiseFix, enableAGCFix, enableMetalAudio
             case KeyFrameInterval, enableRTMPLog
@@ -1174,6 +1175,8 @@ class SocketClient : @unchecked Sendable {
                 ?? StreamFramePolicy.standard.rawValue
             streamAudioSampleRate = try c.decodeIfPresent(String.self, forKey: .streamAudioSampleRate)
                 ?? StreamAudioSampleRate.hz48000.rawValue
+            streamAudioChannels = try c.decodeIfPresent(String.self, forKey: .streamAudioChannels)
+                ?? StreamAudioChannels.stereo.rawValue
             replayKitVideoBufferMB = try c.decodeIfPresent(Int.self, forKey: .replayKitVideoBufferMB)
                 ?? VideoInputBufferSettings.replayKitDefaultMB
             replayKitVideoBufferDurationMS = try c.decodeIfPresent(Int.self, forKey: .replayKitVideoBufferDurationMS)
@@ -1217,6 +1220,7 @@ class SocketClient : @unchecked Sendable {
             try c.encode(odstH, forKey: .odstH)
             try c.encode(streamFramePolicy, forKey: .streamFramePolicy)
             try c.encode(streamAudioSampleRate, forKey: .streamAudioSampleRate)
+            try c.encode(streamAudioChannels, forKey: .streamAudioChannels)
             try c.encode(replayKitVideoBufferMB, forKey: .replayKitVideoBufferMB)
             try c.encode(replayKitVideoBufferDurationMS, forKey: .replayKitVideoBufferDurationMS)
             try c.encode(Rotate, forKey: .Rotate)
@@ -1268,7 +1272,7 @@ class SocketClient : @unchecked Sendable {
         
         sendlog(message:"[Get]\(codecName):\(codecName == "HEVC" ? hevc : c.h264level) : \(c.dstW)x\(c.dstH) \(c.videoBuffer) 方向:\(c.Rotate) KF:\(c.KeyFrameInterval ?? -1)")
 
-        sendlog(message:"[Get]OutDraw:\(c.odstW)x\(c.odstH) RotateOriginal:\(c.RotateOriginal) framePolicy:\(c.streamFramePolicy) audioRate:\(c.streamAudioSampleRate) replayBuffer:\(c.replayKitVideoBufferMB)MB/\(c.replayKitVideoBufferDurationMS)ms")
+        sendlog(message:"[Get]OutDraw:\(c.odstW)x\(c.odstH) RotateOriginal:\(c.RotateOriginal) framePolicy:\(c.streamFramePolicy) audioRate:\(c.streamAudioSampleRate) audioChannels:\(c.streamAudioChannels) replayBuffer:\(c.replayKitVideoBufferMB)MB/\(c.replayKitVideoBufferDurationMS)ms")
 
         RPConfig.shared.updateState(
             RTMPURL: c.rtmpURL,
@@ -1295,6 +1299,8 @@ class SocketClient : @unchecked Sendable {
             streamFramePolicy: c.streamFramePolicy,
             audioSampleRate: StreamAudioSampleRate(rawValue: c.streamAudioSampleRate)?.sampleRate
                 ?? StreamAudioSampleRate.defaultRate,
+            audioChannels: StreamAudioChannels(rawValue: c.streamAudioChannels)?.channels
+                ?? StreamAudioChannels.defaultChannels,
             replayKitVideoBufferMB: c.replayKitVideoBufferMB,
             replayKitVideoBufferDurationMS: c.replayKitVideoBufferDurationMS,
             KeyFrameInterval: c.KeyFrameInterval,
