@@ -30,7 +30,7 @@ jobs:
       BUILD_INFO_PACKAGES_DIR: /tmp/liveapp-source-packages
     steps:
       - name: Checkout tested revision
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
