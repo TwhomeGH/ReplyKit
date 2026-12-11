@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.11 抽出 ReplyKit 樣本處理管線（GMT+8）
+
+- 新增 `BroadcastSamplePipeline`，接管 `processSampleBuffer`、影片／音訊 processor 確保、首幀影片尺寸 gate、逐幀計數與 VHealth／AHealth 取樣。
+- `SampleHandler` 只保留 ReplayKit 入口、生命週期、事件委派與尺寸套用；`processSampleBuffer` 改為一行委派。
+- 以 `BroadcastSamplePipelineHost` 限定依賴；processor rebuild、RTMP 尺寸設定與停止錯誤仍由宿主提供。
+- `SampleHandler.swift` 由約 993 行降到約 852 行；`BroadcastSamplePipeline.swift` 約 187 行。
+- 本地 `swiftc -parse`、scoped diagnostics 與 Markdown 檢查通過；未 push、未跑 CI、未實機驗證。
+
 ## 2026.12.11 SwiftPM binaryTarget 504：快取與重試（GMT+8）
 
 - 新增 `.github/actions/resolve-swiftpm`：以 `Package.resolved` hash 快取 `~/Library/Caches/org.swift.swiftpm` 與 SourcePackages，並對 `xcodebuild -resolvePackageDependencies` 最多重試 3 次（20／40 秒）。

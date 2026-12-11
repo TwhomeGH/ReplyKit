@@ -115,16 +115,11 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
 
 
 
-    private var lastTimestamp: CMTime = .zero
-
-
-
     var needVideoConfiguration = false
-    private var needsReplayKitDimensionReport = false
-    private let videoConfigurationGate = ReplayVideoConfigurationGate()
-    private var needAudioConfiguration = false
+    var needsReplayKitDimensionReport = false
+    var needAudioConfiguration = false
 
-    private var isSessionReady = false
+    var isSessionReady = false
     private lazy var session = BroadcastSession(host: self)
     var appVolume: Float = 1.0
     var micVolume: Float = 1.0
@@ -134,9 +129,6 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     // MARK: 推流物件 RTMP
     private var streamDiagnosticsProbe: StreamDiagnosticsProbe?
     private var streamDiagnosticsTask: Task<Void, Never>?
-    private let videoHealth = VideoHealthMonitor()
-    private let audioHealth = AudioHealthMonitor()
-    private let audioFormatLogger = AudioFormatLogger()
     var rtmpStream: RTMPStream! { session.rtmpStream }
 
 
@@ -700,61 +692,6 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
     
     
 
-    // 統一「確保處理器存在且可用」的檢查與重建。
-    // happy path：存在且 active → 直接處理。
-    // recovery path：不存在（已 init）或非 active → rate-limit 重建（每秒至多一次），
-    // 避免 GPU 持續逾時期間每幀都 new + cleanup 的 rebuild 風暴。
-    private func ensureVideoProcessor(_ buffer: CMSampleBuffer, timing: CMSampleTimingInfo) {
-        guard processorsInitialized, isSessionReady, !isStopping, let stream = rtmpStream else { return }
-        if !videoConfigurationGate.isReady {
-            guard let image = buffer.imageBuffer else { return }
-            let width = CVPixelBufferGetWidth(image)
-            let height = CVPixelBufferGetHeight(image)
-            guard width > 0, height > 0, let token = videoConfigurationGate.begin() else { return }
-            // 傳原始尺寸，統一解析一次旋轉；不可先交換寬高再交給 geometry。
-            Task {
-                let success = await applyAllVideoSettings(width: width, height: height, stream: stream)
-                guard !isStopping, rtmpStream === stream else { return }
-                videoConfigurationGate.finish(token, succeeded: success)
-                if !success { stopBroadcastWithError("首幀影片尺寸設定失敗") }
-            }
-            return
-        }
-
-        if let vp = videoProcessor, vp.isActive {
-            vp.process(buffer, originalTime: timing)
-            return
-        }
-
-        guard processorsInitialized, isSessionReady, !isStopping else { return }
-        guard lastTimestamp.seconds > lastlogTime + logInterval else { return }
-        lastlogTime = lastTimestamp.seconds
-
-        if videoProcessor == nil {
-            sendlog(message: "[Video] ⚠️ 進程不存在！ count:\(videoFrameCount)")
-        } else {
-            sendlog(message: "[Video] ⚠️ videoProcessor 非 active (GPU 連續逾時)，觸發 rebuild")
-        }
-        mediaPipeline.rebuildVideo()
-    }
-
-    // AudioProcessor.isActive 恆為 true（無 GPU 逾時機制），故不存在「存在但 inactive」分支。
-    private func ensureAudioProcessor(_ buffer: CMSampleBuffer, trackType: AudioTrackType, timing: CMSampleTimingInfo) {
-        guard processorsInitialized, isSessionReady, !isStopping else { return }
-        if let ap = audioProcessor {
-            ap.enqueue(buffer, trackType: trackType, originalTime: timing)
-            return
-        }
-
-        guard !isStopping else { return }
-        guard lastTimestamp.seconds > lastlogTimeAudio + logInterval else { return }
-        lastlogTimeAudio = lastTimestamp.seconds
-
-        sendlog(message: "[Audio] ⚠️ 進程不存在！ count:\(audioFrameCount)")
-        mediaPipeline.rebuildAudio()
-    }
-
-
     // MARK: 直播開始
     override func broadcastStarted(
         withSetupInfo setupInfo: [String : NSObject]?
@@ -845,7 +782,7 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                     StreamLogReceiver.shared.enqueue(title: "HaishinKit", message: "[RTMP] \(event.level) \(detail)")
                 }
 
-                self.videoConfigurationGate.reset()
+                self.samplePipeline.resetVideoConfigurationGate()
                 self.lastConfiguredSize = nil
 
                 self.needVideoConfiguration = false
@@ -1129,163 +1066,13 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         sendlog(message: "Video 拿到畫面 source=\(width)x\(height) encoder=\(dimsCopy.0)x\(dimsCopy.1) capture=\(Int(geometry.captureBufferSize.width))x\(Int(geometry.captureBufferSize.height)) rotation=\(geometry.rotation)")
     }
 
-    var lastlogTime : Double = 0.0
-    var lastlogTimeAudio : Double = 0.0
-    var logInterval : CFTimeInterval = 1.0
-    var logIntervalDetail : CFTimeInterval = 5.0
-    var videoFrameCount: Int = 0
-    var audioFrameCount: Int = 0
-    var lastDetailLogTime: Double = 0.0
-
     /// 只用於 broadcastStarted 的音訊缺口事件去重，與 AHealth 的統計分開。
     private var lastAudioGapSequence: [UInt8: UInt64] = [:]
     private lazy var eventHandler = BroadcastEventDispatcher(host: self)
+    private lazy var samplePipeline = BroadcastSamplePipeline(host: self)
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
-
-
-
-        guard sampleBuffer.dataReadiness == .ready else {
-            sendlog(message:"ReplyKIT數據流未就緒")
-            return
-        }
-
-        // 這裡的 sampleBuffer 是 ReplayKit 給的原始幀數據，還沒有經過我們的處理器修改
-        let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-
-        let duration = CMSampleBufferGetDuration(sampleBuffer)
-
-        let timing = CMSampleTimingInfo(
-            duration: duration,
-            presentationTimeStamp: timestamp,
-            decodeTimeStamp: CMTime.invalid
-        )
-
-
-        lastTimestamp = timing.presentationTimeStamp
-
-        switch sampleBufferType {
-        case .video:
-
-            if needVideoConfiguration || needsReplayKitDimensionReport {
-                let formatDesc = sampleBuffer.formatDescription
-                let dims = formatDesc.map(CMVideoFormatDescriptionGetDimensions) ?? CMVideoDimensions(width: 0, height: 0)
-
-                if let orientationValue = CMGetAttachment(
-                    sampleBuffer,
-                    key: RPVideoSampleOrientationKey as CFString,
-                    attachmentModeOut: nil
-                ) as? NSNumber {
-                    sendlog(message: "ReplayKit 當前畫面方向: \(orientationValue)")
-                }
-
-                if dims.width > 0 && dims.height > 0 {
-                    let w = Int(dims.width)
-                    let h = Int(dims.height)
-
-                    ReplyKitW = h; ReplyKitH = w
-
-                    if RPConfig.shared.enableSocketLog {
-                        SocketClient.shared.sendSettings(key: "ReplyKitWidth", value: h)
-                        SocketClient.shared.sendSettings(key: "ReplyKitHeight", value: w)
-                    } else {
-
-                        let SharedW = SharedDefaults.group?.integer(forKey: "ReplyKitWidth") ?? 0
-                        let SharedH = SharedDefaults.group?.integer(forKey: "ReplyKitHeight") ?? 0
-
-                        logger.debug("Width+H ReplyKit:\(h)x\(w)")
-                        logger.debug("Shared \(SharedW)x\(SharedH)")
-
-
-                        if SharedW != h { SharedDefaults.group?.set(h, forKey: "ReplyKitWidth") }
-                        if SharedH != w { SharedDefaults.group?.set(w, forKey: "ReplyKitHeight") }
-                    }
-                    if needVideoConfiguration {
-                        videoConfigurationGate.reset()
-                    }
-                    needVideoConfiguration = false
-                    needsReplayKitDimensionReport = false
-                }
-
-                // 無效尺寸保留旗標，等待下一個有效來源影格。
-
-
-
-
-            }
-
-            videoFrameCount += 1
-            videoHealth.record(timestamp: timestamp, frameCount: videoFrameCount, processor: videoProcessor)
-
-            // ✅ 強制診斷日誌：每 1500 幀或首幀輸出，不依賴 enablePipelineLog
-            if videoFrameCount % 1500 == 0 {
-                let sinceStart = timestamp.seconds
-                let p = videoProcessor
-                let ps = p?.stateSnapshot()
-                let vpState = ps.map { $0.isActive ? "Y" : "INACT." } ?? "N"
-                sendlog(message: "[VFrame] #\(videoFrameCount) PTS:\(String(format:"%.3f",sinceStart))s rdy:\(sampleBuffer.dataReadiness == .ready) vp:\(vpState) init:\(processorsInitialized) drop:\(ps?.droppedCount ?? 0) proc:\(ps?.processedCount ?? 0)")
-            } else if RPConfig.shared.enablePipelineLog, videoFrameCount % 600 == 0 {
-                let sinceStart = timestamp.seconds
-                let p = videoProcessor
-                let ps = p?.stateSnapshot()
-                sendlog(message: "[Video流水] #\(videoFrameCount) PTS:\(String(format:"%.3f",sinceStart))s vp:\(ps != nil ? "Y" : "N") init:\(processorsInitialized) drop:\(ps?.droppedCount ?? 0) proc:\(ps?.processedCount ?? 0)")
-            }
-
-
-            ensureVideoProcessor(sampleBuffer, timing: timing)
-
-
-
-
-
-            break
-
-
-
-        case .audioApp, .audioMic:
-
-                let trackType: AudioTrackType = (sampleBufferType == .audioApp) ? .app : .mic
-
-                audioFrameCount += 1
-                audioFormatLogger.record(sampleBuffer, trackType: trackType)
-                audioHealth.record(trackType: trackType, timing: timing, mixer: mediaMixer)
-
-                //安全日誌：每 1500 幀或首幀輸出，不依賴 enablePipelineLog
-                if audioFrameCount % 1500 == 0 {
-                    let sinceStart = timestamp.seconds
-                    sendlog(message: "[AudioFRAME] #\(audioFrameCount) track:\(trackType) PTS:\(String(format:"%.3f",sinceStart))s ready:\(sampleBuffer.dataReadiness == .ready) ap:\(audioProcessor != nil ? (audioProcessor!.isActive ? "Y" : "INACTIVE") : "N") init:\(processorsInitialized)")
-                } else if RPConfig.shared.enablePipelineLog, audioFrameCount % 600 == 0 {
-                    let sinceStart = timestamp.seconds
-                    sendlog(message: "[Audio流水] #\(audioFrameCount) track:\(trackType) PTS:\(String(format:"%.3f",sinceStart))s proc:\(audioProcessor != nil ? "Y" : "N") init:\(processorsInitialized)")
-
-                }
-
-
-
-                if needAudioConfiguration  && !didConfigureAudio {
-                    didConfigureAudio = true
-                    needAudioConfiguration = false
-
-                    sendlog(message: "音訊有效!")
-
-                }
-
-
-                ensureAudioProcessor(sampleBuffer, trackType: trackType, timing: timing)
-
-
-
-
-
-
-
-            break
-
-
-        @unknown default:
-            sendlog(message: "Unknown SampleBuffer Type!")
-
-        }
+        samplePipeline.process(sampleBuffer, with: sampleBufferType)
     }
 
     func updateLogPageState() {
@@ -1331,4 +1118,9 @@ private extension VideoScalingMode {
         case .normal: return .normal
         }
     }
+}
+
+extension SampleHandler: BroadcastSamplePipelineHost {
+    func rebuildVideo() { mediaPipeline.rebuildVideo() }
+    func rebuildAudio() { mediaPipeline.rebuildAudio() }
 }
