@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-action.json
 name: Resolve SwiftPM dependencies
 description: Cache SwiftPM artifacts/source packages and retry transient binaryTarget download failures.
 
