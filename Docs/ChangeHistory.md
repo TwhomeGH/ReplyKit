@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.11 收斂回音消除路徑（GMT+8）
+
+- 新增 `AudioEchoCancellationPolicy`：ReplayKit 原音模式使用 HaishinKit mixer AEC；ReplayKit DSP 模式只使用 ReplyKit AudioEngine AEC；SCK 目前沒有 AEC。
+- 修正 `BroadcastMediaPipeline` 在 DSP 模式仍無條件啟用 mixer AEC，造成兩套 AEC 同時存在的問題；現在只由單一引擎處理。
+- SCK 的 `ScreenCaptureSource` 明確把 mixer AEC 關閉，避免沿用舊設定。
+- 新增 `[AudioAEC]` 診斷與 `AudioEchoCancellationPolicyTests`；本地 `swiftc -parse` 通過，尚未跑 CI／實機四組 AEC 驗證。
+
 ## 2026.12.11 ReplayKit 編碼前緩衝設定改走 Socket（GMT+8）
 
 - `GetRTMPConfig` 新增 `replayKitVideoBufferMB`／`replayKitVideoBufferDurationMS`；ReplyKit `RTMPConfig`、`RPConfig.State` 與 `BroadcastMediaPipeline` 一起接上。

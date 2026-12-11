@@ -101,14 +101,15 @@ final class BroadcastMediaPipeline: @unchecked Sendable {
             preference: .appTrack,
             outputSampleRate: RPConfig.shared.state.audioSampleRate)
 
-        if RPConfig.shared.state.enableEchoFix {
-
-            audioSettings.isEchoCancellationEnabled = true // 使用原始啟用預設回音消除
+        let aecEngine = AudioEchoCancellationPolicy.resolve(
+            path: .replayKit,
+            useOriginalAudio: RPConfig.shared.state.isOringinAudio,
+            echoCancellationEnabled: RPConfig.shared.state.enableEchoFix)
+        audioSettings.isEchoCancellationEnabled = aecEngine == .haishinKitMixer
+        if aecEngine == .haishinKitMixer {
             audioSettings.echoCancellationReferenceTrack = 0   // app（track 0）
-
-            sendlog(message: "使用原始音訊 內建回音消除 Echo啟用")
-
         }
+        sendlog(message: "[AudioAEC] path=replayKit original=\(RPConfig.shared.state.isOringinAudio) requested=\(RPConfig.shared.state.enableEchoFix) engine=\(aecEngine.rawValue)")
 
 
 

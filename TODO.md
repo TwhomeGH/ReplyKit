@@ -517,3 +517,4 @@ API 遷移屬後續技術評估，不作為以上功能完成的條件；需要�
 - [x] ReplyKit `BroadcastSamplePipeline`：processSampleBuffer、processor 確保與逐幀診斷已抽出；SampleHandler 約 852 行；待 CI／實機驗證。
 - [ ] Socket queue 壓力驗證：已加 `SocketQueueDiagnostics` 與 `Scripts/socket_stress.py`；待用實機 burst／`--no-read` 對照 `[SocketQueue]`，確認 4.7 秒阻塞的真正操作。
 - [ ] ReplayKit 編碼前緩衝側載驗證：`replayKitVideoBufferMB` 已走 Socket 傳遞；待實機確認 UI 12 MB 時 log 出現 `bytes=0/12582912`，並檢查 `capacityDrops`／`expiredDrops`／`oversizedDrops`。
+- [ ] AEC 路徑驗證：原音／DSP × AEC ON／OFF 四組實機確認，預期 log `[AudioAEC] engine=haishinKitMixer|replayKitDSP|none`；DSP 模式不應再同時啟用 mixer AEC。

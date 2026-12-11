@@ -556,6 +556,14 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
             from: await pipeline.mixer.audioMixerSettings,
             microphone: filter.isMicrophoneEnabled,
             outputSampleRate: audioSampleRate)
+        let aecEngine = AudioEchoCancellationPolicy.resolve(
+            path: .screenCaptureKit,
+            useOriginalAudio: false,
+            echoCancellationEnabled: defaults.bool(forKey: "enableEchoFix"))
+        // SCK 目前沒有 ReplayKit AudioEngine／mixer AEC 管線，明確關閉避免沿用舊值。
+        mixing.isEchoCancellationEnabled = aecEngine == .haishinKitMixer
+        let echoRequested = defaults.bool(forKey: "enableEchoFix")
+        sendlog(message: "[AudioAEC] path=screenCaptureKit requested=\(echoRequested) engine=\(aecEngine.rawValue)")
         mixing.tracks[0]?.volume = Self.volume(defaults, key: "appVolume")
         mixing.tracks[1]?.volume = Self.volume(defaults, key: "micVolume")
         sendlog(message: "[CaptureAudioSettings] session=\(session) streaming=\(mode.wantsStreaming) recording=\(mode.wantsRecording) appVolume=\(mixing.tracks[0]?.volume ?? 0) micVolume=\(mixing.tracks[1]?.volume ?? 0) mainTrack=\(mixing.mainTrack) outputFormatTrack=\(mixing.outputFormatTrack) sampleRate=\(audioSampleRate) aec=\(mixing.isEchoCancellationEnabled) aecReference=\(mixing.echoCancellationReferenceTrack)")
