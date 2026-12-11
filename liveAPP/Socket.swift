@@ -1301,6 +1301,12 @@ class SocketServer:ObservableObject, @unchecked Sendable {
     private func handleReceivedData(_ data: Data, from connection: NWConnection) {
         queue.async { [weak self] in
             guard let self else { return }
+            guard JSONDepth.isSafe(data, maxDepth: JSONDepth.maxSocketDepth) else {
+                let depth = JSONDepth.maxDepth(data).map { String($0) } ?? "invalid"
+                self.logTo("[Socket] rejected deep/invalid JSON depth=\(depth) bytes=\(data.count)")
+                self.removeConnection(connection)
+                return
+            }
             do {
                 let base = try decoder.decode(TypePayload.self, from: data)
                 self.handleDecodedPayload(data: data, type: base.type, connection: connection)

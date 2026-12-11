@@ -1383,6 +1383,12 @@ class SocketClient : @unchecked Sendable {
         if RPConfig.shared.enableSocketLog {
             logger.debug("Receive JSON packet \(data.count, privacy: .public) bytes")
         }
+        guard JSONDepth.isSafe(data, maxDepth: JSONDepth.maxSocketDepth) else {
+            let depth = JSONDepth.maxDepth(data).map { String($0) } ?? "invalid"
+            logTo("[Socket] rejected deep/invalid JSON depth=\(depth) bytes=\(data.count)")
+            cleanupConnection()
+            return
+        }
 
         do {
             let json = try JSONSerialization.jsonObject(with: data)

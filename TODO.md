@@ -523,3 +523,4 @@ API 遷移屬後續技術評估，不作為以上功能完成的條件；需要�
 - [ ] AdOverlay 爆量實機驗收：用 raw `AdOverlay` 連續送 3–5 筆，確認 active 不被打斷、queueFull/expired 有 `[AdOverlay]` 診斷、PiP 保活與通知不重複；尚未 push。
 - [ ] ReplayKit mic 時鐘 A/B：目前改為 `mainTrack=1`／`outputFormatTrack=0`；待實機確認 App 有聲＋mic 有聲、mic 停止 fallback，以及 `CaptureAudioGap`／`alignDrop` 是否改變。
 - [ ] MetricReports 深層報告實機驗收：確認新 `.report.json`／`.meta.json` 可列出、可分享，深層 payload 不再 crash；待 push／CI／實機。
+- [ ] Socket JSON 深度防護實機驗證：用深層 JSON／正常 TTW 壓力訊息各測一次，確認 `[Socket] rejected deep/invalid JSON` 與正常訊息不誤擋；尚未 push。

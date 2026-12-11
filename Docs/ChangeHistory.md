@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.11 新增 Socket 與報告共用的 JSON 深度防護（GMT+8）
+
+- 新增 `SharedCapture/JSONDepth.swift`：只掃描 bytes，不建立 Foundation 物件，回傳 JSON 最大巢狀深度。
+- 主 App `SocketServer` 與 ReplyKit `SocketClient` 在 `JSONDecoder`／`JSONSerialization` 前檢查 `maxSocketDepth=32`；超過或格式不完整時記錄 `[Socket] rejected deep/invalid JSON` 並關閉該連線。
+- `MetricReportJSON` 改用同一個工具，報告安全深度為 16；避免 Socket 與 MetricReports 各維護一份掃描邏輯。
+- 新增 `JSONDepthTests`；本地 `swiftc -parse`、scoped diagnostics 與 Markdown 檢查通過；尚未 push／CI／實機壓力測試。
+
 ## 2026.12.11 修正 MetricReports 深層 JSON 造成的 stack overflow（GMT+8）
 
 - 崩潰位置：`liveAPP.metricReports` 的 `JSONSerialization.data` 將 MetricKit report 重新封裝時遞迴過深，撞到 stack guard（EXC_BAD_ACCESS／SIGBUS）。

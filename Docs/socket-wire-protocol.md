@@ -7,6 +7,26 @@
 
 ---
 
+## JSON 深度防護
+
+Socket 每一行在交給 Foundation JSON 解析前，會先以 `SharedCapture/JSONDepth.swift` 掃描巢狀深度。
+
+```text
+maxSocketDepth = 32
+```
+
+超過深度或格式不完整時：
+
+```text
+[Socket] rejected deep/invalid JSON depth=... bytes=...
+```
+
+主 App 會移除該連線；ReplyKit 會清理連線後重連。`SocketServer.maxBufferSize` 只限制 bytes，不能防止深層陣列遞迴。
+
+MetricReports 也使用同一個工具，但報告的安全深度較低（16）；超過時保留原始 JSON，不做摘要或分析。
+
+---
+
 ## 連線設定
 
 主 App「設定 → Socket 連線」顯示目前監聽狀態、實際端口及 Wi-Fi／有線網路 IPv4，並提供複製位址。
