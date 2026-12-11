@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.11 AdOverlay 有界佇列與空文字防護（GMT+8）
+
+- 新增 `AdOverlayQueue`：空白 `text` 直接丟棄；顯示中的廣告不被打斷；待顯示最多 2 筆，滿載丟棄新進請求；排隊超過 10 秒視為過期。
+- `PIPService` 將 `addAdOverlay` 改為 admission＋`presentAdOverlay`；廣告自然結束後才顯示下一筆，`clearAdOverlay`／停止 PiP 會清空待顯示佇列。
+- 通知與 TTS 移到實際 present 時執行，避免被 queueFull／expired 丟棄的請求仍發出通知；新增 `[AdOverlay]` queue 診斷。
+- 新增 `AdOverlayQueueTests`；本地 `swiftc -parse`、scoped diagnostics 與 Markdown 檢查通過；尚未跑 iOS CI／實機爆量測試，也尚未 push。
+
 ## 2026.12.11 Motion fixture 與 A1／A2 驗收工具（GMT+8）
 
 - 新增 `Scripts/motion_fixture.html` 與 `Scripts/motion_fixture.py`：走動時間碼、逐幀計數、移動條紋、旋轉方塊與每秒 1 kHz 嗶聲，作為 A1／A2／A5 的動態畫面來源。

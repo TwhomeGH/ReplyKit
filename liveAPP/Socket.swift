@@ -1341,30 +1341,17 @@ class SocketServer:ObservableObject, @unchecked Sendable {
                 break
             case "AdOverlay":
                 let dict = try decoder.decode(AdOverlay.self, from: data)
-
                 let user = (dict.user?.isEmpty == false) ? dict.user! : "贊助訊息"
-
-                let text = dict.text
+                let text = dict.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else {
+                    logTo("忽略空白廣告訊息: user=\(user) type=AdOverlay")
+                    break
+                }
                 let iconURL = dict.iconURL
                 let useTTS = dict.useTTS
-
                 logTo("收到廣告訊息:\(user) - \(text) Icon:\(String(describing: iconURL)) TTS:\(useTTS)")
-
-
-                let knownAdImageURLs = iconURL.map { [$0] } ?? []
-                if isNotifyApp {
-                    let (cleanBody, inlineImages, _) = PIPServiceMessages.extractAllImageURLs(
-                        from: text, placeholder: "", knownImageURLs: knownAdImageURLs)
-                    postSystemNotification(title: user, body: cleanBody, imageURL: iconURL ?? "", inlineImages: inlineImages)
-                }
-
-
-                let (speechText, _, _) = PIPServiceMessages.extractAllImageURLs(
-                    from: text, placeholder: "", knownImageURLs: knownAdImageURLs)
+                // 通知、TTS 與佇列顯示由 PIPService 在真正 present 時統一處理。
                 Task { @MainActor in
-                    if useTTS {
-                        TTSService.shared.speakStreamMessage(user: user, message: speechText, isMain: true, force: true)
-                    }
                     PIPService.shared.addAdOverlay(user: user, text: text, iconURL: iconURL, useTTS: useTTS)
                 }
 

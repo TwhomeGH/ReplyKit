@@ -172,9 +172,13 @@ App 會在本機解碼，不發出 HTTP 請求；只接受 `;base64`，拒絕 SV
 - 位置：PiP 頂部 `y=4`，橫幅高 `52pt`，寬度 `88%`
 - 視覺：金底 `rgba(0.9, 0.55, 0.05, 0.88)`、圓角 `10`、白色粗體名稱 + 灰色內文
 - 持續時間：5 秒後自動清除，最後 0.5 秒 alpha 淡出
+- 空白 `text` 在入口直接丟棄，不建立 overlay、通知或 TTS
+- 顯示中的廣告不被打斷；待顯示佇列最多 2 筆，超過時丟棄新進請求；排隊超過 10 秒視為過期
+- 通知與 TTS 跟著實際顯示的廣告送出，不跟著被丟棄的佇列請求送出
+- 診斷：`[AdOverlay] queued/dropped reason=empty|queueFull` 與 `AdOverlayQueue` 摘要
 - 頭像：非同步透過 `PiPImageCache` 取得（HTTP 或 `data:image/...;base64,...` 本機解碼），圓形裁切；無資料時顯示 `star.fill` 系統圖示。`text` 內嵌 emoji 也套用相同 data URI 限制。
 - 圖片 URL 判定：一般情況需要圖片副檔名（`.png`／`.jpg`／`.jpeg`／`.gif`／`.webp`）或合法 `data:image`。若媒體伺服器使用沒有副檔名的 `/media/<hash>`，呼叫端可把已知圖片 URL（例如 `iconURL`）放進 `knownImageURLs`；一般未知 URL 不會被誤判，會保留為文字。`text` 內的圖片位置使用 UTF-16 index，與 CoreText／NSString 對齊。
-- PiP 關閉或收到記憶體警告時立即清除
+- PiP 關閉或收到記憶體警告時立即清除；`clearAdOverlay()` 同時清空待顯示佇列
 
 ---
 

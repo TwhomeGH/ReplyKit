@@ -74,6 +74,8 @@ final class PIPService: NSObject, ObservableObject, @unchecked Sendable {
     private var adOverlayEmojiImages: [UIImage?] = []
     private var adOverlayStartTime: CFTimeInterval = 0
     private var adOverlayActive = false
+    /// 廣告顯示中的佇列；避免爆量時直接覆蓋目前廣告。
+    private var adOverlayQueue = AdOverlayQueue()
     /// 每次贊助內容替換都換世代，阻擋上一筆圖片覆蓋下一筆。
     private var adOverlayID = UUID()
     private var adFirstDrawMs: Double?
@@ -419,10 +421,32 @@ final class PIPService: NSObject, ObservableObject, @unchecked Sendable {
     }
 
     // MARK: - Ad Overlay
-    // 顯示贊助/廣告覆蓋層，支援多頁文字與行內 emoji 圖片
+    /// 入口 admission：空白文字直接丟棄，active 時排入有界佇列。
     @MainActor
     func addAdOverlay(user: String, text: String, iconURL: String?, useTTS: Bool) {
-        if adOverlayActive { reportAdPerformance() }
+        let now = CACurrentMediaTime()
+        let admission = adOverlayQueue.enqueue(
+            user: user, text: text, iconURL: iconURL, useTTS: useTTS,
+            now: now, active: adOverlayActive)
+        switch admission {
+        case .present(let request):
+            presentAdOverlay(request)
+        case .queued:
+            PIPLogTo("AdOverlay: queued \(adOverlayQueue.summary)")
+        case .droppedEmpty:
+            PIPLogTo("AdOverlay: dropped reason=empty \(adOverlayQueue.summary)")
+        case .droppedQueueFull:
+            PIPLogTo("AdOverlay: dropped reason=queueFull \(adOverlayQueue.summary)")
+        }
+    }
+
+    /// 真正開始顯示一筆廣告；呼叫端必須先確認目前沒有 active 廣告。
+    private func presentAdOverlay(_ request: AdOverlayRequest) {
+        let user = request.user
+        let text = request.text
+        let iconURL = request.iconURL
+        let useTTS = request.useTTS
+        deliverAdSideEffects(request)
         adOverlayID = UUID()
         let eventID = adOverlayID
         adFirstDrawMs = nil
@@ -498,8 +522,45 @@ final class PIPService: NSObject, ObservableObject, @unchecked Sendable {
         requestAnimationFPS()
     }
 
+    /// 通知與 TTS 跟著實際顯示的廣告走，不跟著被丟棄的佇列請求走。
+    private func deliverAdSideEffects(_ request: AdOverlayRequest) {
+        let knownImageURLs = request.iconURL.map { [$0] } ?? []
+        if userDefaults?.bool(forKey: "isNotifyChat") ?? false {
+            let (cleanBody, inlineImages, _) = PIPServiceMessages.extractAllImageURLs(
+                from: request.text, placeholder: "", knownImageURLs: knownImageURLs)
+            postSystemNotification(title: request.user, body: cleanBody,
+                                   imageURL: request.iconURL ?? "", inlineImages: inlineImages)
+        }
+        guard request.useTTS else { return }
+        let (speechText, _, _) = PIPServiceMessages.extractAllImageURLs(
+            from: request.text, placeholder: "", knownImageURLs: knownImageURLs)
+        Task { @MainActor in
+            TTSService.shared.speakStreamMessage(
+                user: request.user, message: speechText, isMain: true, force: true)
+        }
+    }
+
+    /// 明確關閉廣告（停止 PiP／使用者清除）；同時丟棄尚未顯示的佇列。
     func clearAdOverlay() {
         if adOverlayActive { reportAdPerformance() }
+        resetAdOverlayState()
+        adOverlayQueue.removeAll()
+        PIPLogTo("AdOverlay: cleared \(adOverlayQueue.summary)")
+    }
+
+    /// 目前廣告自然結束：先清空當前狀態，再顯示下一筆合格佇列。
+    private func finishCurrentAdOverlay() {
+        if adOverlayActive { reportAdPerformance() }
+        resetAdOverlayState()
+        let now = CACurrentMediaTime()
+        if let next = adOverlayQueue.next(now: now) {
+            presentAdOverlay(next)
+        } else {
+            PIPLogTo("AdOverlay: queue empty \(adOverlayQueue.summary)")
+        }
+    }
+
+    private func resetAdOverlayState() {
         adOverlayID = UUID()
         adOverlayActive = false
         adOverlayText = nil
@@ -513,11 +574,9 @@ final class PIPService: NSObject, ObservableObject, @unchecked Sendable {
         adOverlayEmojiPositionMap.removeAll()
         adOverlayEmojiImages.removeAll()
 
-
         adOverlayPages.removeAll()
         adOverlayPageIndex = 0
         messagesLayer?.setAdOverlayOffset(0)
-        PIPLogTo("AdOverlay: cleared")
     }
 
     private static func splitAdText(_ text: String, font: UIFont, width: CGFloat, height: CGFloat) -> [String] {
@@ -840,7 +899,7 @@ final class PIPService: NSObject, ObservableObject, @unchecked Sendable {
                 adOverlayPageIndex = nextPage
                 adOverlayStartTime = CACurrentMediaTime()
             } else {
-                clearAdOverlay()
+                finishCurrentAdOverlay()
             }
             return
         }
