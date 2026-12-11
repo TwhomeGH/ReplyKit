@@ -42,3 +42,22 @@ Darwin 通知不含已驗證的呼叫者，也不保證喚醒被系統暫停的 
 ## 系統通知 API 的建置入口
 
 主 App 的 Debug／Release 使用 `liveAPP/liveAPP_Bridging_Header.h` 匯入系統 `<notify.h>`。Swift 由橋接標頭取得 `notify_register_dispatch`、`notify_cancel` 與 `NOTIFY_STATUS_OK`，不使用 `import DarwinNotify`。Apple 文件中的分類名稱不代表 SDK 提供同名 Swift 模組。擴展維持原本的 Core Foundation 通知發送方式。
+
+## Queue 診斷與壓力測試
+
+`SocketServerHealth` 除了既有的 `maxEnqueueWaitSeconds`（只涵蓋單一 `sendTo` 入列路徑），現在包含 `queue.*`：
+
+- `queueMaxWait`／`queueMaxWaitOp`：工作被排入序列 queue 後，實際開始前的最大等待。
+- `queueMaxWork`／`queueMaxWorkOp`：工作本身占用 queue 的最大時間，涵蓋 `receive`、`handle:<type>`、`queueSend`、`broadcast`、`broadcastExternalLogs`、`sendNextPayload` 與 `sampleHealth`。
+- `queueSlowWork`／`queueLastSlow`：超過 200ms 的慢操作次數與最近一筆；發生時立即輸出 `[SocketQueue] slow op=...`。
+
+這些欄位用來區分「待送 backlog」與「queue head-of-line blocking」。`maxEnqueueWait` 很高但 `pendingMessages` 為 0，通常不是對端太慢，而是某個工作占住 queue，讓 timeout、probe 與 health timer 自己也延後。
+
+外部壓力工具：
+
+```bash
+python Scripts/socket_stress.py --port 9322 --clients 4 --messages 2000
+python Scripts/socket_stress.py --port 9322 --clients 1 --messages 5000 --payload-bytes 8192 --no-read
+```
+
+`--no-read` 模擬不消費回應的慢速 client，用來確認待送上限會關閉慢連線而不是無限累積。這是端到端工具，不是 CI 測試；跑完要同時對照 App 的 `[SocketServerHealth]` 與 `[SocketQueue]` 日誌。壓力工具不取代實機或 CI 的 Network.framework 行為驗證。

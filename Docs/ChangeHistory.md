@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.11 Socket queue 診斷與壓力工具（GMT+8）
+
+- 新增 `SocketQueueDiagnostics`，健康摘要加入 queue 最大等待、最大工作時間、慢操作次數與最近慢操作；超過 200ms 立即記錄 `[SocketQueue]`。
+- 涵蓋 `receive`、`handle:<type>`、`queueSend`、`broadcast`、`broadcastExternalLogs`、`sendNextPayload`、`sampleHealth` 與 `probeListener` 入列等待，不再只看單一 `sendTo` 路徑。
+- 裝置資訊的 Socket 健康度卡片顯示 Queue 最大等待／最大工作／慢操作。
+- 新增 `Scripts/socket_stress.py` loopback 壓力工具，支援 burst、多 client、放大 payload 與 `--no-read` 慢速 client。
+- 新增 `SocketQueueDiagnosticsTests`；本地 `swiftc -parse`、scoped diagnostics、Python 編譯與 Markdown 檢查通過。未 push、未跑 CI、未實機壓力測試。
+
 ## 2026.12.11 抽出 ReplyKit 樣本處理管線（GMT+8）
 
 - 新增 `BroadcastSamplePipeline`，接管 `processSampleBuffer`、影片／音訊 processor 確保、首幀影片尺寸 gate、逐幀計數與 VHealth／AHealth 取樣。

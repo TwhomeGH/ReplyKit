@@ -1118,6 +1118,12 @@ struct DeviceView: View {
                 Text("本次程序累計／最大值").font(.subheadline.bold())
                 socketHealthRow("一般訊息最大入列等待", String(format: "%.3f 秒", health.maxEnqueueWaitSeconds))
                 socketHealthRow("最大傳送耗時", String(format: "%.2f 秒", health.maxSendSeconds))
+                socketHealthRow("Queue 最大等待", String(format: "%.3f 秒", health.queue.maxWaitSeconds))
+                socketHealthRow("Queue 最大工作", String(format: "%.3f 秒", health.queue.maxWorkSeconds))
+                socketHealthRow("Queue 慢操作", "\(health.queue.slowWorkCount)")
+                if !health.queue.lastSlowWork.isEmpty {
+                    socketHealthRow("最近慢操作", "\(health.queue.lastSlowWork) · \(String(format: "%.3f 秒", health.queue.lastSlowWorkSeconds))")
+                }
                 socketHealthRow("傳送錯誤", "\(health.sendErrors)")
                 socketHealthRow("慢速連線關閉", "\(health.slowConnectionClosures)")
                 Divider()

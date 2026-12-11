@@ -53,6 +53,9 @@ jobs:
       - name: Verify diagnostic viewer
         run: python3 -m unittest Scripts.test_diagnostic_viewer
 
+      - name: Verify socket stress tool
+        run: python3 -m unittest Scripts.test_socket_stress
+
       - name: Verify simulator selector
         run: python3 Scripts/test_select_test_simulator.py
 

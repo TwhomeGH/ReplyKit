@@ -21,9 +21,10 @@ struct SocketServerHealth: Sendable {
     var slowConnectionClosures: UInt64 = 0
     var maxSendSeconds: Double = 0
     var maxEnqueueWaitSeconds: Double = 0
+    var queue = SocketQueueDiagnostics()
 
     var logSummary: String {
-        "connections=\(connections) pendingBytes=\(pendingBytes) pendingMessages=\(pendingMessages) receiveBufferedBytes=\(receivingBytes) inFlightBytes=\(inFlightBytes) oldestSendSeconds=\(oldestSendSeconds) sampleGapSeconds=\(sampleGapSeconds) completedBytes=\(completedBytes) sendErrors=\(sendErrors) slowClosures=\(slowConnectionClosures) maxSendSeconds=\(maxSendSeconds) maxEnqueueWaitSeconds=\(maxEnqueueWaitSeconds) enqueueScope=generalMessages scope=appControlSocket peerACK=unknown"
+        "connections=\(connections) pendingBytes=\(pendingBytes) pendingMessages=\(pendingMessages) receiveBufferedBytes=\(receivingBytes) inFlightBytes=\(inFlightBytes) oldestSendSeconds=\(oldestSendSeconds) sampleGapSeconds=\(sampleGapSeconds) completedBytes=\(completedBytes) sendErrors=\(sendErrors) slowClosures=\(slowConnectionClosures) maxSendSeconds=\(maxSendSeconds) maxEnqueueWaitSeconds=\(maxEnqueueWaitSeconds) \(queue.summary) enqueueScope=generalMessages scope=appControlSocket peerACK=unknown"
     }
 }
 
@@ -82,6 +83,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
 
     private func sampleHealth() {
         dispatchPrecondition(condition: .onQueue(queue))
+        let workStarted = ProcessInfo.processInfo.systemUptime
+        defer { noteQueueWork("sampleHealth", startedAt: workStarted) }
         let now = ProcessInfo.processInfo.systemUptime
         healthInFlight = healthInFlight.filter { connections[$0.key] != nil }
         var snapshot = healthCounters
@@ -101,6 +104,14 @@ class SocketServer:ObservableObject, @unchecked Sendable {
         if healthLastLog == nil || now - (healthLastLog ?? now) >= 60 {
             healthLastLog = now
             sendlog(message: "[SocketServerHealth] \(snapshot.logSummary)")
+        }
+    }
+
+    /// 在序列 queue 上記錄一項工作的實際耗時；慢操作立即留一筆事證。
+    private func noteQueueWork(_ operation: String, startedAt: TimeInterval) {
+        let duration = max(0, ProcessInfo.processInfo.systemUptime - startedAt)
+        if healthCounters.queue.recordWork(operation: operation, seconds: duration) {
+            logTo("[SocketQueue] slow op=\(operation) duration=\(String(format: "%.3f", duration))s maxWork=\(String(format: "%.3f", healthCounters.queue.maxWorkSeconds))s")
         }
     }
 
@@ -600,6 +611,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             guard let self else { return }
             guard self.connections[id] != nil else { return }
+            let workStarted = ProcessInfo.processInfo.systemUptime
+            defer { self.noteQueueWork("receive", startedAt: workStarted) }
 
             if let data = data, !data.isEmpty {
                 self.lastReceiveTimes[id] = Date()
@@ -1297,6 +1310,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
 
     /// 分派協定訊息至設定、日誌、聊天室及診斷入口；各 UI 模型自行處理更新佇列。
     private func handleDecodedPayload(data: Data, type: String, connection: NWConnection) {
+        let workStarted = ProcessInfo.processInfo.systemUptime
+        defer { noteQueueWork("handle:\(type)", startedAt: workStarted) }
         do {
 
 
@@ -1683,8 +1698,13 @@ class SocketServer:ObservableObject, @unchecked Sendable {
     // MARK: 群播
     /// 編碼一次後排入各連線的傳送佇列；返回不代表已送達。
     func queueSend(payload: some Encodable) {
+        let requested = ProcessInfo.processInfo.systemUptime
         queue.async { [weak self] in
             guard let self, let data = self.encodedData(payload) else { return }
+            let wait = ProcessInfo.processInfo.systemUptime - requested
+            self.healthCounters.queue.recordWait(operation: "queueSend", seconds: wait)
+            let workStarted = ProcessInfo.processInfo.systemUptime
+            defer { self.noteQueueWork("queueSend", startedAt: workStarted) }
             // 快照避免 enqueueLocked 因超限移除連線時改動正在迭代的字典。
             for conn in Array(self.connections.values) {
                 self.enqueueLocked(data, to: conn)
@@ -1695,8 +1715,13 @@ class SocketServer:ObservableObject, @unchecked Sendable {
     /// 序列化 JSON 字典後群播；不相容的 Foundation 值使整筆略過。
     func queueSend(dictionary: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: dictionary, options: []) else { return }
+        let requested = ProcessInfo.processInfo.systemUptime
         queue.async { [weak self] in
             guard let self else { return }
+            let wait = ProcessInfo.processInfo.systemUptime - requested
+            self.healthCounters.queue.recordWait(operation: "queueSend", seconds: wait)
+            let workStarted = ProcessInfo.processInfo.systemUptime
+            defer { self.noteQueueWork("queueSend", startedAt: workStarted) }
             // 同上，使用快照避免移除連線時與迭代衝突。
             for conn in Array(self.connections.values) {
                 self.enqueueLocked(data, to: conn)
@@ -1709,9 +1734,10 @@ class SocketServer:ObservableObject, @unchecked Sendable {
         let requested = ProcessInfo.processInfo.systemUptime
         queue.async { [weak self] in
             guard let self else { return }
-            // 僅涵蓋一般訊息 enqueue 入口，外部日誌廣播不冒充已量測。
-            self.healthCounters.maxEnqueueWaitSeconds = max(self.healthCounters.maxEnqueueWaitSeconds,
-                ProcessInfo.processInfo.systemUptime - requested)
+            let wait = ProcessInfo.processInfo.systemUptime - requested
+            // 保留既有欄位，另記錄所有已量測操作的最大等待。
+            self.healthCounters.maxEnqueueWaitSeconds = max(self.healthCounters.maxEnqueueWaitSeconds, wait)
+            self.healthCounters.queue.recordWait(operation: "enqueue", seconds: wait)
             self.enqueueLocked(data, to: conn)
         }
     }
@@ -1748,6 +1774,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
 
 
         queue.async { [self] in
+            let workStarted = ProcessInfo.processInfo.systemUptime
+            defer { noteQueueWork("sendNextPayload", startedAt: workStarted) }
             guard var queue = self.sendQueues[id], !queue.isEmpty else {
                 self.sendingFlags[id] = false
                 return
@@ -1816,8 +1844,13 @@ class SocketServer:ObservableObject, @unchecked Sendable {
             "id": UUID().uuidString, "entries": entries]
         guard let data = try? JSONSerialization.data(withJSONObject: payload),
               ExternalLogPolicy.acceptsBatch(bytes: data.count) else { return }
+        let requested = ProcessInfo.processInfo.systemUptime
         queue.async { [weak self] in
             guard let self else { return }
+            let wait = ProcessInfo.processInfo.systemUptime - requested
+            self.healthCounters.queue.recordWait(operation: "broadcastExternalLogs", seconds: wait)
+            let workStarted = ProcessInfo.processInfo.systemUptime
+            defer { self.noteQueueWork("broadcastExternalLogs", startedAt: workStarted) }
             self.updateExternalLogCount()
             for id in self.externalLogSessions.externalIDs {
                 guard let connection = self.connections[id] else { continue }
@@ -1851,8 +1884,13 @@ class SocketServer:ObservableObject, @unchecked Sendable {
     private func broadcast(_ dictionary: [String: Any], excluding origin: NWConnection?) {
         guard let data = try? JSONSerialization.data(withJSONObject: dictionary, options: []) else { return }
         let originID = origin.map { ObjectIdentifier($0) }
+        let requested = ProcessInfo.processInfo.systemUptime
         queue.async { [weak self] in
             guard let self else { return }
+            let wait = ProcessInfo.processInfo.systemUptime - requested
+            self.healthCounters.queue.recordWait(operation: "broadcast", seconds: wait)
+            let workStarted = ProcessInfo.processInfo.systemUptime
+            defer { self.noteQueueWork("broadcast", startedAt: workStarted) }
             for (id, conn) in self.connections {
                 if let originID, id == originID { continue }
                 guard self.externalLogSessions.receivesExternalLogs(id) else { continue }
@@ -1921,8 +1959,12 @@ class SocketServer:ObservableObject, @unchecked Sendable {
     /// listener.state == ready 只代表本地狀態；這個 probe 才驗證真的可 accept／回覆。
     func probeListener(timeout: TimeInterval = 1.5) async -> Bool {
         let port: UInt16? = await withCheckedContinuation { continuation in
+            let requested = ProcessInfo.processInfo.systemUptime
             queue.async { [weak self] in
-                continuation.resume(returning: self?.listener?.port?.rawValue)
+                guard let self else { continuation.resume(returning: nil); return }
+                self.healthCounters.queue.recordWait(operation: "probeListener",
+                    seconds: ProcessInfo.processInfo.systemUptime - requested)
+                continuation.resume(returning: self.listener?.port?.rawValue)
             }
         }
         guard let port, let endpoint = NWEndpoint.Port(rawValue: port) else {
