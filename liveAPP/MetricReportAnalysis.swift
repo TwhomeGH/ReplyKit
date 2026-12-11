@@ -21,17 +21,30 @@ struct MetricReportAnalysis: Sendable {
     /// 僅整台裝置的已用容量比例，不是 App 的占用比例；無法解析時不顯示圖表。
     let deviceStorageFraction: Double?
 
-    /// 解析本機 schemaVersion 1 封裝，不修改原始 JSON。
+    /// 解析本機報告；支援新的原始 MetricKit JSON 與舊的 schemaVersion 1 封裝。
+    ///
+    /// 解析前先檢查巢狀深度，避免 `JSONSerialization` 對深層報告遞迴到
+    /// stack guard；過深時保留原始 JSON，不嘗試摘要。
     /// - Parameter content: `MetricReports.contents(of:)` 讀取的完整文字。
     /// - Returns: 分類、指標、缺漏提示與可驗證的容量比例。
     /// - Throws: JSON 或封裝格式不符時拋出錯誤，畫面仍可提供原文。
     static func parse(_ content: String) throws -> Self {
         guard let data = content.data(using: .utf8),
-              let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              envelope["schemaVersion"] as? Int == 1,
-              let report = envelope["report"] as? [String: Any] else {
+              let depth = MetricReportJSON.maxDepth(data),
+              depth <= MetricReportJSON.maxSafeDepth else {
             throw NSError(domain: "MetricReportAnalysis", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "無法辨識報告封裝，請查看原始 JSON。"])
+                          userInfo: [NSLocalizedDescriptionKey: "報告巢狀層級過深，請查看原始 JSON。"])
+        }
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw NSError(domain: "MetricReportAnalysis", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "無法辨識報告格式，請查看原始 JSON。"])
+        }
+        let report: [String: Any]
+        if root["schemaVersion"] as? Int == 1,
+           let envelopeReport = root["report"] as? [String: Any] {
+            report = envelopeReport
+        } else {
+            report = root
         }
         var sections: [Section] = []
         for key in report.keys.sorted() where key.lowercased().contains("metrics") {

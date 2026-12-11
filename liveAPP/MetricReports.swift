@@ -8,8 +8,10 @@ import CryptoKit
 struct MetricReportEntry: Identifiable, Sendable {
     /// 原始報告雜湊形成的 JSON 檔名，用於穩定識別與去重。
     let id: String
-    /// 本機報告路徑；超過保留限制後可能已清除。
+    /// 本機報告路徑；新型報告是原始 MetricKit JSON，舊型是 envelope。
     let url: URL
+    /// 新型報告的 metadata 路徑；舊型 envelope 為 nil。
+    let metadataURL: URL?
     /// App 收到報告的時間，不是異常實際發生時間。
     let received: Date
     /// 顯示用報告分類，例如效能統計或異常診斷。
@@ -77,6 +79,9 @@ final class MetricReports: NSObject, ObservableObject, MXMetricManagerSubscriber
         for payload in payloads { save(payload.jsonRepresentation(), kind: "異常診斷") }
     }
     /// 原始報告雜湊用於去重；接收時版本與原始報告版本分開保存。
+    ///
+    /// 不把 MetricKit 的巨大／深層 JSON 重新 `JSONSerialization.data` 打包；
+    /// 原始 bytes 直接寫入 `.report.json`，小型的 `.meta.json` 只存索引與摘要。
     private func save(_ data: Data, kind: String) {
         queue.async {
             do {
@@ -85,18 +90,27 @@ final class MetricReports: NSObject, ObservableObject, MXMetricManagerSubscriber
                 }
                 try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
                 let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-                let url = self.directory.appendingPathComponent(digest + ".json")
-                if !FileManager.default.fileExists(atPath: url.path) {
-                    let report = try JSONSerialization.jsonObject(with: data)
-                    let envelope: [String: Any] = ["schemaVersion": 1, "kind": kind,
-                        "receivedAt": ISO8601DateFormatter().string(from: Date()),
-                        "buildInfoAtReceipt": BuildInformation.current.report, "report": report]
-                    let encoded = try JSONSerialization.data(withJSONObject: envelope, options: [.prettyPrinted, .sortedKeys])
-                    guard encoded.count <= 5_000_000 else {
-                        throw NSError(domain: "MetricReports", code: 2, userInfo: [NSLocalizedDescriptionKey: "報告封裝超過 5 MB，未保存。"])
-                    }
-                    try encoded.write(to: url, options: .atomic)
+                let reportName = digest + ".report.json"
+                let reportURL = self.directory.appendingPathComponent(reportName)
+                let metaURL = self.directory.appendingPathComponent(digest + ".meta.json")
+                let reportInfo = MetricReportJSON.summary(data)
+                if !FileManager.default.fileExists(atPath: reportURL.path) {
+                    try data.write(to: reportURL, options: .atomic)
                 }
+                let metadata: [String: Any] = [
+                    "schemaVersion": 1,
+                    "kind": kind,
+                    "receivedAt": ISO8601DateFormatter().string(from: Date()),
+                    "buildInfoAtReceipt": BuildInformation.current.report,
+                    "reportFile": reportName,
+                    "reportBytes": data.count,
+                    "timeStampBegin": reportInfo.begin,
+                    "timeStampEnd": reportInfo.end,
+                    "summary": reportInfo.summary
+                ]
+                let metaData = try JSONSerialization.data(withJSONObject: metadata,
+                                                           options: [.prettyPrinted, .sortedKeys])
+                try metaData.write(to: metaURL, options: .atomic)
                 try self.reloadLocked()
             } catch { self.publishError(error) }
         }
@@ -114,39 +128,104 @@ final class MetricReports: NSObject, ObservableObject, MXMetricManagerSubscriber
         let message = error.localizedDescription
         DispatchQueue.main.async { self.errorMessage = message }
     }
-    /// 僅在檔案佇列呼叫，按修改時間優先保留較新的 JSON。
+    /// 僅在檔案佇列呼叫，按修改時間優先保留較新的報告。
+    ///
+    /// 新型報告由 `.meta.json` 索引；`.report.json` 是原始 MetricKit payload，
+    /// 不解析、不重新序列化。舊型 schemaVersion 1 envelope 仍可讀取。
     /// 最多列出 30 份可讀報告，檔案總量限制 20 MB、單份限制 5 MB。
-    /// 解析失敗的檔案仍計入容量，但不計入可讀份數；超限檔案會移除。
-    /// - Throws: 目錄列舉、屬性讀取或移除檔案失敗。
     private func reloadLocked() throws {
         let urls = try FileManager.default.contentsOfDirectory(at: directory,
-            includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]).filter { $0.pathExtension == "json" }
-        let sorted = try urls.map { ($0, try $0.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])) }
-            .sorted { ($0.1.contentModificationDate ?? .distantPast) > ($1.1.contentModificationDate ?? .distantPast) }
+            includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])
+        let metaURLs = urls.filter { $0.lastPathComponent.hasSuffix(".meta.json") }
+        let legacyURLs = urls.filter {
+            $0.pathExtension == "json"
+                && !$0.lastPathComponent.hasSuffix(".meta.json")
+                && !$0.lastPathComponent.hasSuffix(".report.json")
+        }
+        let candidates = try (metaURLs + legacyURLs).map {
+            ($0, try $0.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]))
+        }.sorted { ($0.1.contentModificationDate ?? .distantPast) > ($1.1.contentModificationDate ?? .distantPast) }
+
         var used = 0
         var entries: [MetricReportEntry] = []
         var unreadable = 0
-        for (url, values) in sorted {
-            let bytes = values.fileSize ?? 0
-            guard entries.count < 30, bytes <= 5_000_000, used + bytes <= 20_000_000 else {
-                try FileManager.default.removeItem(at: url)
-                continue
+        for (url, values) in candidates {
+            if url.lastPathComponent.hasSuffix(".meta.json") {
+                guard let metaData = try? Data(contentsOf: url),
+                      let meta = (try? JSONSerialization.jsonObject(with: metaData)) as? [String: Any],
+                      meta["schemaVersion"] as? Int == 1,
+                      let reportName = meta["reportFile"] as? String else {
+                    unreadable += 1
+                    continue
+                }
+                let reportURL = directory.appendingPathComponent(reportName)
+                guard let reportValues = try? reportURL.resourceValues(forKeys: [.fileSizeKey]),
+                      let reportBytes = reportValues.fileSize else {
+                    unreadable += 1
+                    try? FileManager.default.removeItem(at: url)
+                    continue
+                }
+                let bytes = (values.fileSize ?? 0) + reportBytes
+                guard entries.count < 30, reportBytes <= 5_000_000, used + bytes <= 20_000_000 else {
+                    try? FileManager.default.removeItem(at: url)
+                    try? FileManager.default.removeItem(at: reportURL)
+                    continue
+                }
+                used += bytes
+                let received = (meta["receivedAt"] as? String)
+                    .flatMap { ISO8601DateFormatter().date(from: $0) } ?? .distantPast
+                let begin = meta["timeStampBegin"] as? String ?? "未知"
+                let end = meta["timeStampEnd"] as? String ?? "未知"
+                entries.append(MetricReportEntry(
+                    id: url.lastPathComponent,
+                    url: reportURL,
+                    metadataURL: url,
+                    received: received,
+                    kind: meta["kind"] as? String ?? "系統報告",
+                    period: "\(begin) → \(end)",
+                    summary: meta["summary"] as? String ?? "詳細內容請查看 JSON"))
+            } else {
+                let bytes = values.fileSize ?? 0
+                guard entries.count < 30, bytes <= 5_000_000, used + bytes <= 20_000_000 else {
+                    try FileManager.default.removeItem(at: url)
+                    continue
+                }
+                used += bytes
+                guard let data = try? Data(contentsOf: url),
+                      let depth = MetricReportJSON.maxDepth(data),
+                      depth <= MetricReportJSON.maxSafeDepth,
+                      let envelope = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                      envelope["schemaVersion"] as? Int == 1,
+                      let report = envelope["report"] as? [String: Any] else {
+                    unreadable += 1
+                    continue
+                }
+                let received = (envelope["receivedAt"] as? String)
+                    .flatMap { ISO8601DateFormatter().date(from: $0) } ?? .distantPast
+                let begin = report["timeStampBegin"] as? String ?? "未知"
+                let end = report["timeStampEnd"] as? String ?? "未知"
+                entries.append(MetricReportEntry(
+                    id: url.lastPathComponent,
+                    url: url,
+                    metadataURL: nil,
+                    received: received,
+                    kind: envelope["kind"] as? String ?? "系統報告",
+                    period: "\(begin) → \(end)",
+                    summary: MetricReportEntry.summary(for: report)))
             }
-            used += bytes
-            guard let data = try? Data(contentsOf: url),
-                  let envelope = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  envelope["schemaVersion"] as? Int == 1,
-                  let report = envelope["report"] as? [String: Any] else { unreadable += 1; continue }
-            let received = (envelope["receivedAt"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) } ?? .distantPast
-            let begin = report["timeStampBegin"] as? String ?? "未知"
-            let end = report["timeStampEnd"] as? String ?? "未知"
-            entries.append(MetricReportEntry(id: url.lastPathComponent, url: url, received: received,
-                kind: envelope["kind"] as? String ?? "系統報告", period: "\(begin) → \(end)",
-                summary: MetricReportEntry.summary(for: report)))
         }
+
+        // 清除沒有 metadata 的孤立原始報告；不影響正在使用的新型報告。
+        let referencedReports = Set(entries.compactMap { $0.url.lastPathComponent })
+        for url in urls where url.lastPathComponent.hasSuffix(".report.json")
+            && !referencedReports.contains(url.lastPathComponent) {
+            try? FileManager.default.removeItem(at: url)
+        }
+
         let snapshot = entries
         publishSnapshot(snapshot, warning: unreadable > 0 ? "有 \(unreadable) 份報告無法讀取，檔案仍保留。" : nil)
     }
+
     /// 與檔案 queue 分開發佈，避免 SwiftUI 從背景執行緒收到更新。
     private func publishSnapshot(_ entries: [MetricReportEntry], warning: String?) {
         DispatchQueue.main.async { self.reports = entries; self.errorMessage = warning }

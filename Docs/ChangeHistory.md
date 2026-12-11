@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.11 修正 MetricReports 深層 JSON 造成的 stack overflow（GMT+8）
+
+- 崩潰位置：`liveAPP.metricReports` 的 `JSONSerialization.data` 將 MetricKit report 重新封裝時遞迴過深，撞到 stack guard（EXC_BAD_ACCESS／SIGBUS）。
+- 改為 `<digest>.report.json` 直接保存原始 payload；`<digest>.meta.json` 只存索引、時間與摘要，不再重新序列化整份 report。
+- 新增 `MetricReportJSON` 深度掃描；超過安全深度不做摘要／解析。`MetricReportAnalysis.parse` 支援原始報告與舊 envelope，過深時明確拒絕而非 crash。
+- 新增 `MetricReportJSONTests`；本地 `swiftc -parse`、scoped diagnostics 與 Markdown 檢查通過；尚未 push／CI。
+
 ## 2026.12.11 ReplayKit 改以 mic 作為混音時鐘（GMT+8）
 
 - `BroadcastMediaPipeline.configureAudio` 的時鐘偏好從 `.appTrack` 改為 `.microphoneWhenAvailable`；`outputFormatTrack` 仍固定 App 軌，保留立體聲。
