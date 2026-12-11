@@ -33,7 +33,7 @@ jobs:
     outputs:
       docs: ${{ steps.filter.outputs.docs }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: filter
@@ -84,7 +84,7 @@ jobs:
       # 預設使用 ChangeLogKit main；需要時可用 repository variable 指定 branch/tag。
       CHANGELOGKIT_REF: ${{ vars.CHANGELOGKIT_REF || 'main' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -197,7 +197,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
