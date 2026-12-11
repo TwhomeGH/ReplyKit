@@ -91,7 +91,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.13'
 
       - name: Install Metal toolchain
         uses: ./.github/actions/setup-metal-toolchain
