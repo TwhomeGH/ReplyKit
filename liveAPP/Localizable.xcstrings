@@ -1443,6 +1443,34 @@
       "ja": { "stringUnit": { "state": "translated", "value": "48 kHz（既定）" } }
     }
   },
+  "audio.channels.title": {
+    "localizations": {
+      "zh-Hant": { "stringUnit": { "state": "translated", "value": "Mixer 輸出聲道" } },
+      "en": { "stringUnit": { "state": "translated", "value": "Mixer output channels" } },
+      "ja": { "stringUnit": { "state": "translated", "value": "ミキサー出力チャンネル" } }
+    }
+  },
+  "audio.channels.help": {
+    "localizations": {
+      "zh-Hant": { "stringUnit": { "state": "translated", "value": "固定 Mixer 輸出聲道，不由 App 軌是否存在決定。預設立體聲；下次開播生效。" } },
+      "en": { "stringUnit": { "state": "translated", "value": "Fixes the mixer output channel count; it does not depend on the App track being present. Defaults to stereo; applies on the next stream." } },
+      "ja": { "stringUnit": { "state": "translated", "value": "ミキサー出力のチャンネル数を固定します。App トラックの有無には依存しません。既定はステレオ、次回配信から適用されます。" } }
+    }
+  },
+  "audio.channels.1": {
+    "localizations": {
+      "zh-Hant": { "stringUnit": { "state": "translated", "value": "單聲道（1ch）" } },
+      "en": { "stringUnit": { "state": "translated", "value": "Mono (1ch)" } },
+      "ja": { "stringUnit": { "state": "translated", "value": "モノラル（1ch）" } }
+    }
+  },
+  "audio.channels.2": {
+    "localizations": {
+      "zh-Hant": { "stringUnit": { "state": "translated", "value": "立體聲（2ch，預設）" } },
+      "en": { "stringUnit": { "state": "translated", "value": "Stereo (2ch, default)" } },
+      "ja": { "stringUnit": { "state": "translated", "value": "ステレオ（2ch、既定）" } }
+    }
+  },
   "audio.bitrate.title": {
     "localizations": {
       "zh-Hant": {

@@ -1142,6 +1142,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
                 ?? StreamFramePolicy.standard.rawValue,
             "streamAudioSampleRate": userDefaults?.string(forKey: StreamAudioSampleRate.storageKey)
                 ?? StreamAudioSampleRate.hz48000.rawValue,
+            "streamAudioChannels": userDefaults?.string(forKey: StreamAudioChannels.storageKey)
+                ?? StreamAudioChannels.stereo.rawValue,
             // 側載沒有 App Group，ReplayKit 擴展必須從 Socket 取得這兩個值。
             "replayKitVideoBufferMB": userDefaults?.object(forKey: VideoInputBufferSettings.replayKitBudgetKey) as? Int
                 ?? VideoInputBufferSettings.replayKitDefaultMB,

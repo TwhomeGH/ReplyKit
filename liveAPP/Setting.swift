@@ -481,6 +481,7 @@ struct GPURotateView: View {
 struct AudioSettingsView:View {
     @AppStorage(StreamAudioBitrate.storageKey, store: userDefaults) private var streamAudioBitrate = StreamAudioBitrate.automatic.rawValue
     @AppStorage(StreamAudioSampleRate.storageKey, store: userDefaults) private var streamAudioSampleRate = StreamAudioSampleRate.hz48000.rawValue
+    @AppStorage(StreamAudioChannels.storageKey, store: userDefaults) private var streamAudioChannels = StreamAudioChannels.stereo.rawValue
 
     @AppStorage("isOringinAudio",store:userDefaults)  private var isOringinAudio = true
 
@@ -532,6 +533,15 @@ struct AudioSettingsView:View {
                     }
                 }
                 Text(AppLanguage.localized("audio.sampleRate.help"))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section(header: Text(AppLanguage.localized("audio.channels.title"))) {
+                Picker(AppLanguage.localized("audio.channels.title"), selection: $streamAudioChannels) {
+                    ForEach(StreamAudioChannels.allCases) { option in
+                        Text(AppLanguage.localized(option.titleKey)).tag(option.rawValue)
+                    }
+                }
+                Text(AppLanguage.localized("audio.channels.help"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section(header: Text(AppLanguage.localized("audio.bitrate.title"))) {

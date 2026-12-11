@@ -1,5 +1,14 @@
 # 變更歷史
 
+## 2026.12.11 Mixer 輸出聲道改為主設定（GMT+8）
+
+- 新增 `StreamAudioChannels`（mono／stereo，預設 stereo）與 `streamAudioChannels` 設定；音訊設定頁可選擇 Mixer 輸出為 1ch 或 2ch。
+- `CaptureMediaPipeline.audioSettings` 新增 `outputChannels`，直接寫入 `AudioMixerSettings.channels`；SCK 與 ReplayKit 都不再由 App 軌是否存在推導聲道數。
+- `[CaptureAudioSettings]` 與 ReplayKit 的音訊設定日誌加入 `channels`，可直接對照主設定與實際套用值。
+- 非敏感設定備份納入 `streamAudioChannels`；側載 Socket 設定同步帶出 `streamAudioChannels`。
+- 新增 `StreamAudioChannels` 預設值、mono／stereo 對應與 `CaptureMediaPipeline` 聲道傳遞測試。
+- 本機 Swift parse、xcstrings JSON 與 Markdown 檢查通過；Apple CI 待驗證。
+
 ## 2026.12.11 新增 Socket 與報告共用的 JSON 深度防護（GMT+8）
 
 - 新增 `SharedCapture/JSONDepth.swift`：只掃描 bytes，不建立 Foundation 物件，回傳 JSON 最大巢狀深度。

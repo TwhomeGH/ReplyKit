@@ -11,12 +11,14 @@ final class CaptureMediaPipeline: Sendable {
     ///   - microphone: 是否建立 mic 軌。
     ///   - preference: 時鐘偏好；預設在 mic 存在時使用 mic。
     ///   - outputSampleRate: Mixer 輸出取樣率；由 HaishinKit 重取樣，預設 48 kHz。
-    /// - Returns: 套用軌道、時鐘與輸出取樣率後的新設定。
+    ///   - outputChannels: Mixer 輸出聲道數；預設 stereo，不由 App 軌是否存在推導。
+    /// - Returns: 套用軌道、時鐘、取樣率與聲道數後的新設定。
     static func audioSettings(
         from original: AudioMixerSettings,
         microphone: Bool,
         preference: CaptureAudioRoutingPolicy.ClockPreference = .microphoneWhenAvailable,
-        outputSampleRate: Float64 = StreamAudioSampleRate.defaultRate
+        outputSampleRate: Float64 = StreamAudioSampleRate.defaultRate,
+        outputChannels: UInt32 = StreamAudioChannels.defaultChannels
     ) -> AudioMixerSettings {
         var settings = original
         settings.tracks[0] = .default
@@ -32,7 +34,7 @@ final class CaptureMediaPipeline: Sendable {
         // 保留原本的 channels、isMuted、AEC 與最大聲道數。
         let updated = AudioMixerSettings(
             sampleRate: outputSampleRate,
-            channels: settings.channels,
+            channels: outputChannels,
             isMuted: settings.isMuted,
             mainTrack: decision.mainTrack,
             outputFormatTrack: decision.outputFormatTrack,

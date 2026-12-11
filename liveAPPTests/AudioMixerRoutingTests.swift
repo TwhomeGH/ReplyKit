@@ -11,6 +11,7 @@ struct AudioMixerRoutingTests {
         #expect(settings.mainTrack == 1)
         #expect(settings.outputFormatTrack == 0)
         #expect(settings.sampleRate == 48_000)
+        #expect(settings.channels == 2)
         #expect(settings.tracks[0] != nil)
         #expect(settings.tracks[1] != nil)
     }
@@ -22,6 +23,7 @@ struct AudioMixerRoutingTests {
         #expect(settings.mainTrack == 0)
         #expect(settings.outputFormatTrack == 0)
         #expect(settings.sampleRate == 48_000)
+        #expect(settings.channels == 2)
         #expect(settings.tracks[0] != nil)
         #expect(settings.tracks[1] == nil)
     }
@@ -45,6 +47,26 @@ struct AudioMixerRoutingTests {
             outputSampleRate: StreamAudioSampleRate.hz44100.sampleRate)
 
         #expect(settings.sampleRate == 44_100)
+        #expect(settings.channels == 2)
+    }
+
+    @Test func outputChannelsDefaultsToStereoAndAcceptsMono() {
+        let suite = "ReplyKitAudioChannelsTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(StreamAudioChannels.load(from: defaults) == .stereo)
+        #expect(StreamAudioChannels.stereo.channels == 2)
+
+        defaults.set(StreamAudioChannels.mono.rawValue, forKey: StreamAudioChannels.storageKey)
+        #expect(StreamAudioChannels.load(from: defaults) == .mono)
+        #expect(StreamAudioChannels.mono.channels == 1)
+
+        let settings = CaptureMediaPipeline.audioSettings(
+            from: AudioMixerSettings(),
+            microphone: true,
+            outputChannels: StreamAudioChannels.mono.channels)
+        #expect(settings.channels == 1)
     }
 }
 
