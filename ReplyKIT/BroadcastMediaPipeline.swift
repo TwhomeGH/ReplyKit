@@ -93,12 +93,12 @@ final class BroadcastMediaPipeline: @unchecked Sendable {
     func configureAudio() async {
         guard let host else { return }
         // Audio settings
-        // ReplyKit 目前固定用 App 軌當時鐘；之後若要改成 mic 優先，
-        // 只需把 preference 換成 .microphoneWhenAvailable。
+        // mic 存在時以 mic 當時鐘；App 軌只提供輸出格式與立體聲。
+        // mic 停止時由底層 activeClockTrack fallback 接手 App。
         var audioSettings = CaptureMediaPipeline.audioSettings(
             from: await mixer.audioMixerSettings,
             microphone: true,
-            preference: .appTrack,
+            preference: .microphoneWhenAvailable,
             outputSampleRate: RPConfig.shared.state.audioSampleRate)
 
         let aecEngine = AudioEchoCancellationPolicy.resolve(

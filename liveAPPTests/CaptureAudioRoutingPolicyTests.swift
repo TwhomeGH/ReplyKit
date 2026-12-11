@@ -47,14 +47,14 @@ struct CaptureAudioRoutingPolicyTests {
         #expect(!decision.includesMicrophoneTrack)
     }
 
-    @Test("ReplyKit 偏好建立兩軌但固定 App 時鐘")
-    func replyKitPreferenceKeepsAppClockWhileBuildingBothTracks() {
+    @Test("ReplyKit 偏好建立兩軌並使用 mic 時鐘")
+    func replyKitPreferenceUsesMicrophoneClockWhileBuildingBothTracks() {
         let settings = CaptureMediaPipeline.audioSettings(
             from: AudioMixerSettings(),
             microphone: true,
-            preference: .appTrack)
+            preference: .microphoneWhenAvailable)
 
-        #expect(settings.mainTrack == 0)
+        #expect(settings.mainTrack == 1)
         #expect(settings.outputFormatTrack == 0)
         #expect(settings.tracks[0] != nil)
         #expect(settings.tracks[1] != nil)

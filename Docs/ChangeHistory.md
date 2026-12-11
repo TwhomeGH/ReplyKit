@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.12.11 ReplayKit 改以 mic 作為混音時鐘（GMT+8）
+
+- `BroadcastMediaPipeline.configureAudio` 的時鐘偏好從 `.appTrack` 改為 `.microphoneWhenAvailable`；`outputFormatTrack` 仍固定 App 軌，保留立體聲。
+- 目的是避免無聲的 App 軌以 zeroFill 推進 master clock；mic 停止時仍由底層 `activeClockTrack` fallback 接手 App。
+- 更新 `CaptureAudioRoutingPolicyTests` 與 `Docs/av-pipeline.md`；尚未 push、尚未跑 iOS CI／實機 A/B。
+
 ## 2026.12.11 AdOverlay 有界佇列與空文字防護（GMT+8）
 
 - 新增 `AdOverlayQueue`：空白 `text` 直接丟棄；顯示中的廣告不被打斷；待顯示最多 2 筆，滿載丟棄新進請求；排隊超過 10 秒視為過期。
