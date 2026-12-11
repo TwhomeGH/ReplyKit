@@ -50,7 +50,7 @@ enum JSONDepth {
 
     /// 在指定深度內才可安全交給 Foundation JSON 解析。
     static func isSafe(_ data: Data, maxDepth: Int = maxSocketDepth) -> Bool {
-        guard let depth = maxDepth(data) else { return false }
+        guard let depth = Self.maxDepth(data) else { return false }
         return depth <= maxDepth
     }
 }
