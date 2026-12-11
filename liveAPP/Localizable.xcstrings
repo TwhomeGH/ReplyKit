@@ -4043,9 +4043,9 @@
     },
     "audio.echoCancellation.description" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reduces echo and app audio overlap. Original audio can use the built-in echo control." } },
-        "ja" : { "stringUnit" : { "state" : "translated", "value" : "エコーとアプリ音声の重なりを抑えます。原音声では内蔵エコー制御を使用できます。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "啟用後會對音訊進行回音處理，減少應用音量重疊 [此功能如果使用原始音訊可控制內置回音消除功能]" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "ReplayKit original audio uses HaishinKit mixer AEC; ReplayKit DSP uses ReplyKit AEC. ScreenCaptureKit currently has no AEC." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ReplayKit の原音は HaishinKit mixer AEC、DSP は ReplyKit AEC を使用します。ScreenCaptureKit は現在 AEC 非対応です。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "ReplayKit 原音使用 HaishinKit mixer AEC；DSP 使用 ReplyKit AEC；ScreenCaptureKit 目前不套用。" } }
       }
     },
     "audio.echoCancellation.enable" : {
@@ -4085,16 +4085,16 @@
     },
     "audio.original.description" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bypasses audio processing and sends the original audio through." } },
-        "ja" : { "stringUnit" : { "state" : "translated", "value" : "音声処理を通さず、元の音声をそのまま送ります。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "啟用後忽視音訊處理 直接原封不動送進去" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Skips ReplayKit noise reduction, AGC, and Metal DSP; volume, resampling, and mixing still apply." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ReplayKit のノイズ低減、AGC、Metal DSP を省略します。音量、リサンプリング、ミキシングは適用されます。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "略過 ReplayKit 的降噪、AGC 與 Metal DSP；音量、重取樣與混音仍會套用。" } }
       }
     },
     "audio.original.enable" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Use Original Audio" } },
-        "ja" : { "stringUnit" : { "state" : "translated", "value" : "原音声を使用" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "啟用原味音訊處理！" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Use Original Audio (Bypass ReplayKit DSP)" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "原音を使用（ReplayKit DSP を省略）" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "使用原音（略過 ReplayKit DSP）" } }
       }
     },
     "common.auto" : {

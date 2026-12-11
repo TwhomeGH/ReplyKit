@@ -489,6 +489,39 @@ struct AudioSettingsView:View {
     @AppStorage("enableAGCFix",store:userDefaults) private var enableAGCFix = false
     @AppStorage("enableMetalAudio",store:userDefaults) private var enableMetalAudio = false
 
+    @AppStorage("captureBackend", store: userDefaults)
+    private var captureBackend = CaptureBackend.replayKit.rawValue
+
+    private var audioPath: AudioCapturePath {
+        CaptureBackend(rawValue: captureBackend) == .screenCaptureKit ? .screenCaptureKit : .replayKit
+    }
+
+    private var audioCapabilities: AudioProcessingCapabilities {
+        AudioProcessingCapabilities.resolve(
+            path: audioPath,
+            usesOriginalAudio: isOringinAudio,
+            echoCancellationEnabled: enableEchoFix)
+    }
+
+    private var audioPathLabel: String {
+        switch audioPath {
+        case .replayKit: return "ReplayKit（擴展）"
+        case .screenCaptureKit: return "ScreenCaptureKit（主 App）"
+        }
+    }
+
+    private var aecStatusLabel: String {
+        switch audioCapabilities.echoEngine {
+        case .haishinKitMixer: return "目前回音消除：HaishinKit mixer AEC（原音模式）"
+        case .replayKitDSP: return "目前回音消除：ReplyKit DSP AEC（DSP 模式）"
+        case .none:
+            if !audioCapabilities.supportsEchoCancellationToggle {
+                return "目前來源不支援回音消除設定"
+            }
+            return enableEchoFix ? "目前回音消除：尚未啟用" : "目前回音消除：關閉"
+        }
+    }
+
 
     var body: some View {
         Form {
@@ -511,21 +544,18 @@ struct AudioSettingsView:View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section(header: Text("settings.audio.title")) {
-            
+                Text("音訊處理路徑：\(audioPathLabel)")
+                    .font(.subheadline.bold())
+                Text(aecStatusLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 Toggle(isOn:$isOringinAudio){
                                 Text("audio.original.enable")
                             }
+                    .disabled(!audioCapabilities.supportsOriginalToggle)
 
                 Text("audio.original.description")
-                .font(.footnote)
-                .foregroundColor(.secondary)
-                .padding(.bottom, 5)
-
-                Toggle(isOn:$enableNoiseFix){
-                    Text("audio.noiseReduction.enable")
-                }
-
-                Text("audio.noiseReduction.description")
                 .font(.footnote)
                 .foregroundColor(.secondary)
                 .padding(.bottom, 5)
@@ -533,8 +563,19 @@ struct AudioSettingsView:View {
                 Toggle(isOn:$enableEchoFix){
                     Text("audio.echoCancellation.enable")
                 }
+                .disabled(!audioCapabilities.supportsEchoCancellationToggle)
 
                 Text("audio.echoCancellation.description")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .padding(.bottom, 5)
+
+                Toggle(isOn:$enableNoiseFix){
+                    Text("audio.noiseReduction.enable")
+                }
+                .disabled(!audioCapabilities.supportsDSPControls)
+
+                Text("audio.noiseReduction.description")
                 .font(.footnote)
                 .foregroundColor(.secondary)
                 .padding(.bottom, 5)
@@ -542,6 +583,7 @@ struct AudioSettingsView:View {
                 Toggle(isOn:$enableAGCFix){
                     Text("audio.agc.enable")
                 }
+                .disabled(!audioCapabilities.supportsDSPControls)
 
                 Text("audio.agc.description")
                 .font(.footnote)
@@ -551,16 +593,24 @@ struct AudioSettingsView:View {
                 Toggle(isOn:$enableMetalAudio){
                     Text("audio.metalNoise.enable")
                 }
+                .disabled(!audioCapabilities.supportsDSPControls)
 
                 Text("audio.metalNoise.description")
                 .font(.footnote)
                 .foregroundColor(.secondary)
                 .padding(.bottom, 5)
 
+                if !audioCapabilities.supportsDSPControls {
+                    Text(audioCapabilities.path == .screenCaptureKit
+                         ? "ScreenCaptureKit 目前使用系統音訊與 Mixer，不套用 ReplayKit 的降噪、AGC、Metal 或 ReplayKit AEC。"
+                         : "原音模式已略過 ReplayKit DSP；降噪、AGC、Metal 與 ReplyKit DSP AEC 不會執行。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
 
-                Text("common.comingSoon")
-
-
+                Text("此區設定會在下次推流時重新建立音訊管線後生效。")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
             }
         }.navigationTitle(String(localized: "settings.audio.title"))
     }

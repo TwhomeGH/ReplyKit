@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.11 音訊處理 UI 能力分流（GMT+8）
+
+- 音訊設定頁依目前 `captureBackend` 顯示 ReplayKit／ScreenCaptureKit 路徑，並顯示實際 AEC 引擎（HaishinKit mixer、ReplyKit DSP 或無）。
+- ReplayKit 原音模式停用降噪／AGC／Metal 與 ReplyKit DSP AEC 相關控制；ScreenCaptureKit 停用 ReplayKit DSP 與 AEC 控制並顯示原因。
+- 修正原音說明「原封不動」的誤導，明確標示只略過 DSP，音量、重取樣與混音仍會套用；新增 `AudioProcessingCapabilitiesTests`。
+- 本地 `swiftc -parse`、JSON 解析、scoped diagnostics 與 Markdown 檢查通過；依使用者要求先不 push、不觸發 CI，待批次確認。
+
 ## 2026.12.11 收斂回音消除路徑（GMT+8）
 
 - 新增 `AudioEchoCancellationPolicy`：ReplayKit 原音模式使用 HaishinKit mixer AEC；ReplayKit DSP 模式只使用 ReplyKit AudioEngine AEC；SCK 目前沒有 AEC。
