@@ -50,9 +50,13 @@ final class BroadcastMediaPipeline: @unchecked Sendable {
         let bufferPolicy = VideoBufferPolicy.resolve(
             rawValue: RPConfig.shared.state.BufferCount)
         await host.rtmpStream.setVideoInputBufferCounts(bufferPolicy.rawValue)
-        let inputBuffer = VideoInputBufferSettings.load(from: SharedDefaults.group, source: .replayKit)
+        let inputBuffer = VideoInputBufferSettings.resolve(
+            budgetMB: RPConfig.shared.state.replayKitVideoBufferMB,
+            durationMS: RPConfig.shared.state.replayKitVideoBufferDurationMS,
+            source: .replayKit)
         await host.rtmpStream.setVideoInputBufferLimits(bytes: inputBuffer.budgetBytes,
                                                   duration: inputBuffer.duration)
+        sendlog(message: "[VideoInput] replayKit buffer=\(inputBuffer.budgetMB)MB/\(inputBuffer.durationMS)ms")
 
         // 在 frame 到來前先用同一份幾何 plan 決定 encoder canvas。
         // 政策固定畫布優先；OD 是明確覆寫；AD 只作中間處理，不再變成輸出。

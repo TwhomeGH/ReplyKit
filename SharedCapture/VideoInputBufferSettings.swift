@@ -28,20 +28,28 @@ struct VideoInputBufferSettings: Equatable, Sendable {
 
     /// 讀取已保存值並限制在安全範圍；缺少設定時使用來源專屬預設。
     static func load(from defaults: UserDefaults?, source: Source) -> Self {
-        let keys: (budget: String, duration: String, defaultMB: Int, defaultMS: Int)
-        switch source {
-        case .screenCaptureKit:
-            keys = (screenCaptureKitBudgetKey, screenCaptureKitDurationKey,
-                    screenCaptureKitDefaultMB, screenCaptureKitDefaultDurationMS)
-        case .replayKit:
-            keys = (replayKitBudgetKey, replayKitDurationKey,
-                    replayKitDefaultMB, replayKitDefaultDurationMS)
-        }
+        let keys = keys(for: source)
         let storedMB = defaults?.object(forKey: keys.budget) as? Int ?? keys.defaultMB
         let storedMS = defaults?.object(forKey: keys.duration) as? Int ?? keys.defaultMS
-        // ReplayKit 擴展保留較低上限；不要把主 App 的 64 MB 設定帶進擴展。
+        return resolve(budgetMB: storedMB, durationMS: storedMS, source: source)
+    }
+
+    /// 將 Socket／RPConfig 傳入的值套用來源專屬上限；避免主 App 的設定越過擴展限制。
+    static func resolve(budgetMB: Int, durationMS: Int, source: Source) -> Self {
         let maximumMB = source == .screenCaptureKit ? 64 : 24
-        return Self(budgetMB: min(max(storedMB, 8), maximumMB),
-                    durationMS: min(max(storedMS, 50), 500))
+        return Self(budgetMB: min(max(budgetMB, 8), maximumMB),
+                    durationMS: min(max(durationMS, 50), 500))
+    }
+
+    private static func keys(for source: Source)
+        -> (budget: String, duration: String, defaultMB: Int, defaultMS: Int) {
+        switch source {
+        case .screenCaptureKit:
+            return (screenCaptureKitBudgetKey, screenCaptureKitDurationKey,
+                    screenCaptureKitDefaultMB, screenCaptureKitDefaultDurationMS)
+        case .replayKit:
+            return (replayKitBudgetKey, replayKitDurationKey,
+                    replayKitDefaultMB, replayKitDefaultDurationMS)
+        }
     }
 }

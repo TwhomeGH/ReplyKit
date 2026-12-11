@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.11 ReplayKit 編碼前緩衝設定改走 Socket（GMT+8）
+
+- `GetRTMPConfig` 新增 `replayKitVideoBufferMB`／`replayKitVideoBufferDurationMS`；ReplyKit `RTMPConfig`、`RPConfig.State` 與 `BroadcastMediaPipeline` 一起接上。
+- 側載沒有 App Group 時，ReplayKit 擴展不再只靠 `SharedDefaults.group` 讀設定；改由 socket 的 RTMP 設定傳入，避免 UI 選 12 MB 但擴展仍用 15 MB 預設。
+- `VideoInputBufferSettings.resolve` 集中套用來源上限（SCK 64 MB、ReplayKit 24 MB）與最低值；啟動時記錄 `[VideoInput] replayKit buffer=...MB/...ms`。
+- 新增 `VideoInputBufferSettingsTests` 的 socket 值與上限測試；本地 `swiftc -parse` 通過，尚未跑 CI／實機。
+
 ## 2026.12.11 Socket queue 診斷與壓力工具（GMT+8）
 
 - 新增 `SocketQueueDiagnostics`，健康摘要加入 queue 最大等待、最大工作時間、慢操作次數與最近慢操作；超過 200ms 立即記錄 `[SocketQueue]`。

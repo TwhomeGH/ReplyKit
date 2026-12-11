@@ -708,6 +708,9 @@ final class RPConfig {
         // 音訊處理
         /// Mixer 輸出取樣率；由 HaishinKit 重取樣，預設 48 kHz。
         var audioSampleRate: Float64 = StreamAudioSampleRate.defaultRate
+        /// ReplayKit 擴展的編碼前原始影格 byte budget；由 Socket 覆寫側載設定。
+        var replayKitVideoBufferMB: Int = VideoInputBufferSettings.replayKitDefaultMB
+        var replayKitVideoBufferDurationMS: Int = VideoInputBufferSettings.replayKitDefaultDurationMS
         var AppVolume : Double = 1.0
         var MicVolume : Double = 1.0
 
@@ -815,6 +818,8 @@ final class RPConfig {
                      ODHeight:Int? = nil,
                      streamFramePolicy:String? = nil,
                      audioSampleRate:Float64? = nil,
+                     replayKitVideoBufferMB:Int? = nil,
+                     replayKitVideoBufferDurationMS:Int? = nil,
                       KeyFrameInterval:Int? = nil,
                       enableRTMPLog:Bool? = nil,
                       ) {
@@ -920,6 +925,13 @@ final class RPConfig {
                     : StreamAudioSampleRate.defaultRate
             }
 
+            if let replayKitVideoBufferMB = replayKitVideoBufferMB {
+                self.state.replayKitVideoBufferMB = replayKitVideoBufferMB
+            }
+            if let replayKitVideoBufferDurationMS = replayKitVideoBufferDurationMS {
+                self.state.replayKitVideoBufferDurationMS = replayKitVideoBufferDurationMS
+            }
+
             if let KeyFrameInterval = KeyFrameInterval {
                 self.state.KeyFrameInterval = KeyFrameInterval
             }
@@ -1017,6 +1029,10 @@ final class RPConfig {
                 ?? StreamFramePolicy.standard.rawValue,
             audioSampleRate: StreamAudioSampleRate.load(
                 from: SharedDefaults.group ?? .standard).sampleRate,
+            replayKitVideoBufferMB: VideoInputBufferSettings.load(
+                from: SharedDefaults.group ?? .standard, source: .replayKit).budgetMB,
+            replayKitVideoBufferDurationMS: VideoInputBufferSettings.load(
+                from: SharedDefaults.group ?? .standard, source: .replayKit).durationMS,
             
             // 音訊音量
             AppVolume:(SharedDefaults.group?.object(forKey: "appVolume") as? Double) ?? 1.0,

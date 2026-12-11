@@ -14,6 +14,26 @@ struct VideoInputBufferSettingsTests {
         #expect(replayKit.durationMS == 100)
     }
 
+    @Test func resolvesSocketValuesWithSourceLimits() {
+        let replayKit = VideoInputBufferSettings.resolve(
+            budgetMB: 12, durationMS: 100, source: .replayKit)
+        #expect(replayKit.budgetMB == 12)
+        #expect(replayKit.durationMS == 100)
+        #expect(replayKit.budgetBytes == 12 * 1024 * 1024)
+
+        let clamped = VideoInputBufferSettings.resolve(
+            budgetMB: 99, durationMS: 1000, source: .replayKit)
+        #expect(clamped.budgetMB == 24)
+        #expect(clamped.durationMS == 500)
+    }
+
+    @Test func resolvesSocketValuesForScreenCaptureKit() {
+        let value = VideoInputBufferSettings.resolve(
+            budgetMB: 48, durationMS: 200, source: .screenCaptureKit)
+        #expect(value.budgetMB == 48)
+        #expect(value.durationMS == 200)
+    }
+
     @Test func readsAndClampsStoredValues() {
         let suite = "VideoInputBufferTests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
