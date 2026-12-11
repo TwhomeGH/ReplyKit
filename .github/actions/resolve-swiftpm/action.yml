@@ -32,7 +32,7 @@ runs:
       run: mkdir -p "${{ inputs.packages-dir }}"
 
     - name: Cache SwiftPM artifacts and source packages
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/Library/Caches/org.swift.swiftpm

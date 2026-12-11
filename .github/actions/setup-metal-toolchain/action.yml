@@ -41,7 +41,7 @@ runs:
     - name: Restore Metal Toolchain cache
       id: cache
       if: steps.probe.outputs.available != 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/metal-toolchain
         # v2：含 runner.arch 與 Xcode build；格式或 toolchain 版本改變時手動遞增。
