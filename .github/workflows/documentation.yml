@@ -96,6 +96,13 @@ jobs:
       - name: Install Metal toolchain
         uses: ./.github/actions/setup-metal-toolchain
 
+      - name: Resolve SwiftPM dependencies
+        uses: ./.github/actions/resolve-swiftpm
+        with:
+          project: liveAPP.xcodeproj
+          scheme: liveAPP
+          packages-dir: /tmp/replykit-docc-packages
+
       - name: Build App documentation
         run: |
           set -euo pipefail

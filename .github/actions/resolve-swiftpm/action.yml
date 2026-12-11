@@ -1,0 +1,94 @@
+name: Resolve SwiftPM dependencies
+description: Cache SwiftPM artifacts/source packages and retry transient binaryTarget download failures.
+
+inputs:
+  project:
+    description: Xcode project to resolve.
+    required: false
+    default: liveAPP.xcodeproj
+  scheme:
+    description: Xcode scheme to resolve.
+    required: false
+    default: liveAPP
+  packages-dir:
+    description: Cloned source packages directory.
+    required: false
+    default: /tmp/liveapp-source-packages
+  log-path:
+    description: Optional file to append resolver output to.
+    required: false
+    default: ""
+  attempts:
+    description: Number of resolve attempts before failing.
+    required: false
+    default: "3"
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare source packages directory
+      shell: bash
+      run: mkdir -p "${{ inputs.packages-dir }}"
+
+    - name: Cache SwiftPM artifacts and source packages
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/Library/Caches/org.swift.swiftpm
+          ${{ inputs.packages-dir }}
+        key: ${{ runner.os }}-swiftpm-${{ hashFiles('Package.resolved') }}-v1
+        restore-keys: |
+          ${{ runner.os }}-swiftpm-
+
+    - name: Resolve locked package versions
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+        SCHEME: ${{ inputs.scheme }}
+        PACKAGES_DIR: ${{ inputs.packages-dir }}
+        LOG_PATH: ${{ inputs.log-path }}
+        ATTEMPTS: ${{ inputs.attempts }}
+      run: |
+        set -u
+        if [ -n "$LOG_PATH" ]; then
+          mkdir -p "$(dirname "$LOG_PATH")"
+        fi
+
+        status=1
+        for attempt in $(seq 1 "$ATTEMPTS"); do
+          echo "Resolve SwiftPM dependencies attempt ${attempt}/${ATTEMPTS}"
+          if [ -n "$LOG_PATH" ]; then
+            set -o pipefail
+            xcodebuild \
+              -clonedSourcePackagesDirPath "$PACKAGES_DIR" \
+              -resolvePackageDependencies \
+              -project "$PROJECT" \
+              -scheme "$SCHEME" \
+              -onlyUsePackageVersionsFromResolvedFile 2>&1 | tee -a "$LOG_PATH"
+            status=${PIPESTATUS[0]}
+            set +o pipefail
+          else
+            xcodebuild \
+              -clonedSourcePackagesDirPath "$PACKAGES_DIR" \
+              -resolvePackageDependencies \
+              -project "$PROJECT" \
+              -scheme "$SCHEME" \
+              -onlyUsePackageVersionsFromResolvedFile
+            status=$?
+          fi
+
+          if [ "$status" -eq 0 ]; then
+            echo "Resolve SwiftPM dependencies succeeded on attempt ${attempt}/${ATTEMPTS}"
+            exit 0
+          fi
+
+          echo "::warning::Resolve SwiftPM dependencies failed on attempt ${attempt}/${ATTEMPTS} (exit ${status})"
+          if [ "$attempt" -lt "$ATTEMPTS" ]; then
+            sleep_seconds=$((attempt * 20))
+            echo "Retrying in ${sleep_seconds}s..."
+            sleep "$sleep_seconds"
+          fi
+        done
+
+        echo "::error::Resolve SwiftPM dependencies failed after ${ATTEMPTS} attempts"
+        exit "$status"
