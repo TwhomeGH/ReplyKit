@@ -192,7 +192,7 @@ final class MetricReports: NSObject, ObservableObject, MXMetricManagerSubscriber
                 }
                 used += bytes
                 guard let data = try? Data(contentsOf: url),
-                      let depth = MetricReportJSON.maxDepth(data),
+                      let depth = JSONDepth.maxDepth(data),
                       depth <= MetricReportJSON.maxSafeDepth,
                       let envelope = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                       envelope["schemaVersion"] as? Int == 1,

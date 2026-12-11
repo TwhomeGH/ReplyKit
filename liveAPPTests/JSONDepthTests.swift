@@ -19,8 +19,8 @@ struct JSONDepthTests {
 
     @Test func isSafeUsesRequestedLimit() {
         let data = Data(#"{"a":[{"b":1}]}"#.utf8)
-        #expect(JSONDepth.isSafe(data, maxDepth: 4))
-        #expect(!JSONDepth.isSafe(data, maxDepth: 3))
-        #expect(!JSONDepth.isSafe(Data(#"{"a":"unterminated}"#.utf8), maxDepth: 32))
+        #expect(JSONDepth.isSafe(data, limit: 4))
+        #expect(!JSONDepth.isSafe(data, limit: 3))
+        #expect(!JSONDepth.isSafe(Data(#"{"a":"unterminated}"#.utf8), limit: 32))
     }
 }

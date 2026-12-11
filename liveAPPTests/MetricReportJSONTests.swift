@@ -5,18 +5,18 @@ import Testing
 struct MetricReportJSONTests {
     @Test func measuresNestedObjectsAndArrays() {
         let data = Data(#"{"a":[{"b":[1]}],"c":2}"#.utf8)
-        #expect(MetricReportJSON.maxDepth(data) == 4)
+        #expect(JSONDepth.maxDepth(data) == 4)
     }
 
     @Test func ignoresBracesInsideStringsAndEscapes() {
         let data = Data(#"{"text":"{not structure} \"[]\"","n":1}"#.utf8)
-        #expect(MetricReportJSON.maxDepth(data) == 1)
+        #expect(JSONDepth.maxDepth(data) == 1)
     }
 
     @Test func malformedJSONReturnsNil() {
-        #expect(MetricReportJSON.maxDepth(Data(#"{"a":1"#.utf8)) == nil)
-        #expect(MetricReportJSON.maxDepth(Data(#"{"a":"unterminated}"#.utf8)) == nil)
-        #expect(MetricReportJSON.maxDepth(Data(#"{"a":1}}"#.utf8)) == nil)
+        #expect(JSONDepth.maxDepth(Data(#"{"a":1"#.utf8)) == nil)
+        #expect(JSONDepth.maxDepth(Data(#"{"a":"unterminated}"#.utf8)) == nil)
+        #expect(JSONDepth.maxDepth(Data(#"{"a":1}}"#.utf8)) == nil)
     }
 
     @Test func deepReportIsNotParsedByAnalysis() {

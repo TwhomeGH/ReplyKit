@@ -30,7 +30,7 @@ struct MetricReportAnalysis: Sendable {
     /// - Throws: JSON 或封裝格式不符時拋出錯誤，畫面仍可提供原文。
     static func parse(_ content: String) throws -> Self {
         guard let data = content.data(using: .utf8),
-              let depth = MetricReportJSON.maxDepth(data),
+              let depth = JSONDepth.maxDepth(data),
               depth <= MetricReportJSON.maxSafeDepth else {
             throw NSError(domain: "MetricReportAnalysis", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "報告巢狀層級過深，請查看原始 JSON。"])
