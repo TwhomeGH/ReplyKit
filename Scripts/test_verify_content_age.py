@@ -82,6 +82,10 @@ class VerifyContentAgeTests(unittest.TestCase):
         self.assertIn("WARN", page)
         self.assertNotIn("<script>", page)
 
+    def test_default_html_is_stable_artifact_path(self):
+        path = str(verify.DEFAULT_HTML).replace("\\", "/")
+        self.assertTrue(path.endswith("/Artifacts/content-age/dashboard.html"))
+
     def test_html_escapes_log_path(self):
         report = verify.Report(source="unknown")
         page = verify.render_html(verify.build_payload(report, "<log>.txt", []))

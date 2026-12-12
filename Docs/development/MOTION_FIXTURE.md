@@ -72,7 +72,10 @@ R           重置
 # 讓工具自己從 log 找來源
 python Scripts/verify_content_age.py <diagnostic.txt>
 
-# 輸出單頁 HTML dashboard
+# 輸出固定 dashboard（重跑會覆寫，不累積歷史檔）
+python Scripts/verify_content_age.py <diagnostic.txt> --html
+
+# 需要另存才指定路徑
 python Scripts/verify_content_age.py <diagnostic.txt> --html report.html
 
 # 只在要確認「這段真的是 SCK／ReplayKit」時加預期來源
@@ -82,7 +85,7 @@ python Scripts/verify_content_age.py <diagnostic.txt> --expect-source replaykit
 
 `--source` 是 `--expect-source` 的舊別名。來源仍由 `[CaptureSource] backend=` 與 `[FrameRateRegime] source=` 自動判別；同一份 log 同時有 ReplayKit 與 SCK 時，取最後一段切換後的來源，避免混算兩種路徑。
 
-Dashboard 會用 `PASS`／`WARN`／`FAIL`／`資料不足` 顯示各項；不把缺少資料當成通過。CLI 會列出：
+`--html` 省略路徑時固定寫入 `Artifacts/content-age/dashboard.html`，重跑覆寫同一份，不會每份 log 都留一個 HTML 殼；`Artifacts/` 已排除 Git。Dashboard 會用 `PASS`／`WARN`／`FAIL`／`資料不足` 顯示各項；不把缺少資料當成通過。CLI 會列出：
 
 ```text
 captureTimeSources

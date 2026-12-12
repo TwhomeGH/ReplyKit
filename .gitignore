@@ -20,3 +20,6 @@ xcodebuild-summary.log
 DocumentationArtifacts/
 site/
 *.doccarchive
+
+# 本機驗收產物（verify_content_age.py 固定 dashboard）
+Artifacts/

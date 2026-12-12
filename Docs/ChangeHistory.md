@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.12 Dashboard 固定輸出路徑（GMT+8）
+
+- `verify_content_age.py --html` 的 PATH 改為可省略；省略時固定覆寫 `Artifacts/content-age/dashboard.html`，避免每份 log 產生一份歷史 HTML 報告殼。
+- 指定 `--html report.html` 時仍可另存；固定 dashboard 與歷史 log 分開。
+- `Artifacts/` 加入 `.gitignore`，不把本機驗收產物推進 Git。
+- 文件同步命令與固定路徑說明；`py_compile` 與 unittest 通過。
+
 ## 2026.12.12 Motion fixture reference UI 與 HTML dashboard（GMT+8）
 
 - `motion_fixture.html` 增加 `TEST`／`PROFILE`／`TARGET`、`FPS`、`BEEP`／`FLASH` 計數、`ELAPSED` 與進度條；右下新增對照 legend（TIME／FRAME／BEEP／FLASH）。

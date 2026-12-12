@@ -9,7 +9,9 @@
 範例：
     python Scripts/verify_content_age.py diagnostic.txt
     python Scripts/verify_content_age.py diagnostic.txt --expect-source sck --json
-    python Scripts/verify_content_age.py diagnostic.txt --html report.html
+    python Scripts/verify_content_age.py diagnostic.txt --html
+    # 省略 PATH 時固定覆寫 Artifacts/content-age/dashboard.html；
+    # 需要另存時才指定 --html report.html。
 
     --source 是 --expect-source 的舊別名；來源一律先從 log 自動判別，
     這個參數只做預期來源比對，不會拿來挑選要解析的行。
@@ -40,6 +42,9 @@ BUILD_INFO = re.compile(r"\[BuildInfo\]\s*([^：:]+)[：:]\s*(.+)")
 VIDEO_CALLBACKS = re.compile(
     r"\[CaptureCallbacks\].*?video\{[^}]*?maxCallbackGapSeconds=([0-9.]+).*?"
     r"gapsOver500ms=(\d+).*?gapsOver2s=(\d+)")
+
+
+DEFAULT_HTML = pathlib.Path(__file__).resolve().parents[1] / "Artifacts" / "content-age" / "dashboard.html"
 
 
 @dataclass
@@ -452,7 +457,13 @@ def main() -> int:
                         choices=["auto", "sck", "replaykit"], default="auto",
                         help="只比對預期來源；實際來源由 log 自動判別")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--html", help="輸出單頁 HTML dashboard")
+    parser.add_argument(
+        "--html",
+        nargs="?",
+        const=str(DEFAULT_HTML),
+        metavar="PATH",
+        help="輸出單頁 HTML dashboard；省略 PATH 時覆寫固定 Artifacts/content-age/dashboard.html",
+    )
     args = parser.parse_args()
 
     expected = {"sck": "screenCaptureKit", "replaykit": "replayKit"}.get(
@@ -463,8 +474,10 @@ def main() -> int:
 
     payload = build_payload(report, args.log, warnings)
     if args.html:
-        pathlib.Path(args.html).write_text(render_html(payload), encoding="utf-8")
-        print(f"html: {args.html}")
+        target = pathlib.Path(args.html)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(render_html(payload), encoding="utf-8")
+        print(f"html: {target}")
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
