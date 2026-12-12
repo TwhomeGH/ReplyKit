@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.12.12 前景通知保留在通知中心（GMT+8）
+
+- `NotificationDelegate.willPresent` 的選項由 `.banner`／`.sound` 改為 `.banner`／`.list`／`.sound`。
+- `.list` 讓 App 在前景顯示橫幅時，也把通知加入通知中心歷史，不再只有短暫橫幅。
+- 這是本機通知的呈現選項修正，不涉及 APNs 或測試包簽名。
+
 ## 2026.12.12 Dashboard 固定輸出路徑（GMT+8）
 
 - `verify_content_age.py --html` 的 PATH 改為可省略；省略時固定覆寫 `Artifacts/content-age/dashboard.html`，避免每份 log 產生一份歷史 HTML 報告殼。
