@@ -4,7 +4,8 @@
 
 - HaishinKit `VideoCodec` 新增 `[VideoSession]` 事件：start／stop／sessionChanged／create／invalid／reset。
 - 用來確認背景中 `-12903` 後，是否真的在背景內建立新 session，而不是只有 reset 後沒有下一幀。
-- HaishinKit pin 更新至 `792ebab9`；尚未實機驗證，也沒有改變背景重建策略。
+- `RTMPStream` 每 15 秒輸出 `[VideoStream] yielded／yieldRejected／consumed／inFlightApprox`，用於觀察 AsyncStream 兩端是否累積；這是近似值，不是掉幀數。
+- HaishinKit pin 更新至 `111a5f07`；尚未實機驗證，也沒有改變背景重建策略。
 
 ## 2026.12.13 更正 SCK 背景生命週期文件（GMT+8）
 
