@@ -698,6 +698,7 @@ struct LogSettingView:View {
     @AppStorage("EnableSocketlog",store:userDefaults) private var EnableSocketlog = false
     @AppStorage("EnableTimeDebug",store:userDefaults) private var EnableTimeDebug = false
     @AppStorage("EnablePipelineLog",store:userDefaults) private var EnablePipelineLog = false
+    @AppStorage(VideoGapClampSettings.storageKey,store:userDefaults) private var EnableVideoGapClamp = true
 
     /// 正常安裝只發版本化 snapshot；沒有 App Group 的側載仍發舊事件，
     /// 由擴展向 Socket 查目前值。
@@ -813,6 +814,17 @@ struct LogSettingView:View {
                 publishDebugConfig(legacyEvent: "DebugPipeline")
             }
             Text("啟用後顯示, 視頻/音頻幀流動日誌")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .padding(.bottom, 5)
+
+            Toggle(isOn: $EnableVideoGapClamp){
+                Text("壓縮長影片 gap")
+            }
+            .onChange(of:EnableVideoGapClamp) { _ in
+                publishDebugConfig(legacyEvent: "DebugVideoGap")
+            }
+            Text("關閉後保留來源影片 gap，供 A/B 驗證 A/V wire 偏移；可能讓播放器停在長空洞")
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     .padding(.bottom, 5)

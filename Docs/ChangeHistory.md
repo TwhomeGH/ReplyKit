@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.13 影片 gap 壓縮可切換（GMT+8）
+
+- HaishinKit `RTMPStream` 新增 `videoGapCompressionLimit`／`setVideoGapCompressionLimit`；預設仍是 2 秒，`nil` 代表保留來源 video gap、不做 clamp。
+- 新增 `VideoGapClampSettings` 與除錯設定「壓縮長影片 gap」；ScreenCaptureKit 建立串流時依設定套用。
+- `RuntimeDebugConfig` 增加 `videoGapClampEnabled`，ReplyKit 套用 snapshot 時同步更新 RTMPStream。
+- 用途是 A/B 驗證：關閉後觀察 `generatedAVOffset` 是否回到接近 0，以及播放器是否在長 video gap 後停住。
+- HaishinKit pin 更新至 `2857592c`；本地 parse／Markdown 檢查通過，尚未實機驗證。
+
 ## 2026.12.13 設備頁縮小更新邊界（GMT+8）
 
 - `DeviceView` 不再直接觀察影片、音訊、AVLag、擷取與 Socket 健康度模型；各卡片改成獨立 View，由卡片自己觀察需要的模型，避免單一健康度更新讓整頁重算。

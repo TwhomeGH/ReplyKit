@@ -15,10 +15,12 @@ struct RuntimeDebugConfig: Codable, Equatable, Sendable {
     var rotateOriginal: Bool
     /// 舊 snapshot 沒有 rotation 欄位時為 false，避免套用預設 90° 覆蓋目前方向。
     var includesGeometry: Bool
+    /// 是否壓縮直播影片長 gap；舊 snapshot 預設 true 保持既有行為。
+    var videoGapClampEnabled: Bool
 
     init(version: Int, rotateDebug: Bool, timeDebug: Bool, pipelineLog: Bool,
          socketLog: Bool, rotation: Int = 90, rotateOriginal: Bool = false,
-         includesGeometry: Bool = false) {
+         includesGeometry: Bool = false, videoGapClampEnabled: Bool = true) {
         self.version = version
         self.rotateDebug = rotateDebug
         self.timeDebug = timeDebug
@@ -27,11 +29,12 @@ struct RuntimeDebugConfig: Codable, Equatable, Sendable {
         self.rotation = rotation
         self.rotateOriginal = rotateOriginal
         self.includesGeometry = includesGeometry
+        self.videoGapClampEnabled = videoGapClampEnabled
     }
 
     private enum CodingKeys: String, CodingKey {
         case version, rotateDebug, timeDebug, pipelineLog, socketLog
-        case rotation, rotateOriginal, includesGeometry
+        case rotation, rotateOriginal, includesGeometry, videoGapClampEnabled
     }
 
     init(from decoder: Decoder) throws {
@@ -44,6 +47,7 @@ struct RuntimeDebugConfig: Codable, Equatable, Sendable {
         rotation = try container.decodeIfPresent(Int.self, forKey: .rotation) ?? 90
         rotateOriginal = try container.decodeIfPresent(Bool.self, forKey: .rotateOriginal) ?? false
         includesGeometry = try container.decodeIfPresent(Bool.self, forKey: .includesGeometry) ?? false
+        videoGapClampEnabled = try container.decodeIfPresent(Bool.self, forKey: .videoGapClampEnabled) ?? true
     }
 
     static func load(from defaults: UserDefaults?) -> RuntimeDebugConfig? {
@@ -64,7 +68,8 @@ struct RuntimeDebugConfig: Codable, Equatable, Sendable {
             socketLog: defaults.bool(forKey: "EnableSocketlog"),
             rotation: defaults.object(forKey: "Rotate") as? Int ?? 90,
             rotateOriginal: defaults.object(forKey: "RotateOriginal") as? Bool ?? false,
-            includesGeometry: true)
+            includesGeometry: true,
+            videoGapClampEnabled: defaults.object(forKey: VideoGapClampSettings.storageKey) as? Bool ?? true)
         guard let data = try? JSONEncoder().encode(config) else { return nil }
         defaults.set(data, forKey: storageKey)
         CFNotificationCenterPostNotification(

@@ -644,6 +644,7 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         let useEnhancedRTMP = defaults.object(forKey: "useEnhancedRTMP") as? Bool ?? true
         let conn = RTMPConnection(useEnhancedRTMP: useEnhancedRTMP, minimumLogLevel: .debug)
         let stream = RTMPStream(connection: conn)
+        await stream.setVideoGapCompressionLimit(VideoGapClampSettings.limit(from: defaults))
         connection = conn; output = stream
         let logSession = state.id?.uuidString ?? "none"
         let logSecrets = [url, key]

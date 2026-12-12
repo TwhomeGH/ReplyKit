@@ -302,7 +302,10 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
         videoProcessor?.setRotatorTsDebug(config.timeDebug)
         RPConfig.shared.enablePipelineLog = config.pipelineLog
         RPConfig.shared.enableSocketLog = config.socketLog
-        sendlog(message: "[DebugConfig] v\(config.version) rotate=\(config.rotateDebug) time=\(config.timeDebug) pipeline=\(config.pipelineLog) socket=\(config.socketLog) geometry=\(config.rotation)/\(config.rotateOriginal)")
+        if let stream = rtmpStream {
+            await stream.setVideoGapCompressionLimit(config.videoGapClampEnabled ? VideoGapClampSettings.limitedSeconds : nil)
+        }
+        sendlog(message: "[DebugConfig] v\(config.version) rotate=\(config.rotateDebug) time=\(config.timeDebug) pipeline=\(config.pipelineLog) socket=\(config.socketLog) videoGapClamp=\(config.videoGapClampEnabled) geometry=\(config.rotation)/\(config.rotateOriginal)")
 
         let state = RPConfig.shared.state
         guard config.includesGeometry,
