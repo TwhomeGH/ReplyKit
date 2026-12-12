@@ -5,8 +5,9 @@
 - `motion_fixture.html` 增加 `TEST`／`PROFILE`／`TARGET`、`FPS`、`BEEP`／`FLASH` 計數、`ELAPSED` 與進度條；右下新增對照 legend（TIME／FRAME／BEEP／FLASH）。
 - 保留每秒邊框閃爍與 1 kHz 嗶聲，但不再需要猜測要對照什麼；`?id=`、`?profile=`、`?duration=` 可標示場次。
 - `verify_content_age.py` 新增 `--html`：輸出無外部依賴的單頁 dashboard，含 A1／A2、FrameRateRegime、StopTail、ageSkew、video callback gap、BuildInfo 與 warnings；狀態使用 `PASS`／`WARN`／`FAIL`／`資料不足`。
+- Dashboard 預設改為暗色（`#0d1117` 背景、深色卡片），避免白底過亮；狀態 badge 改用暗色對比。
 - 新增 BuildInfo 與 video gap 解析及 HTML escaping 測試；`python -m unittest Scripts.test_verify_content_age` 5 tests 通過。
-- 本地 `py_compile` 與 Markdown 檢查通過；尚未改動擷取或診斷資料本身。
+- 本地 `py_compile`、Playwright 實際版面檢查與 Markdown 檢查通過；尚未改動擷取或診斷資料本身。
 
 ## 2026.12.12 接入直播影片長 gap 上限（GMT+8）
 

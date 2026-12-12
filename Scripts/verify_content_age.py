@@ -393,8 +393,7 @@ def render_html(payload: dict[str, object]) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ReplyKit Motion 驗收 Dashboard</title>
 <style>
-:root {{ color-scheme: light dark; --bg:#f6f7fb; --card:#fff; --ink:#1b1d22; --muted:#666; --line:#dfe3ea; }}
-@media (prefers-color-scheme: dark) {{ :root {{ --bg:#11141a; --card:#1a1e26; --ink:#eef1f6; --muted:#a4adbb; --line:#2c3340; }} }}
+:root {{ color-scheme: dark; --bg:#0d1117; --card:#161b22; --ink:#e6edf3; --muted:#9aa4b2; --line:#2a3038; }}
 * {{ box-sizing: border-box; }}
 body {{ margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }}
 main {{ max-width:1180px; margin:0 auto; padding:24px; }}
@@ -408,10 +407,10 @@ header p {{ margin:0; color:var(--muted); }}
 .card h2 {{ font-size:14px; margin:0; }}
 .card p {{ margin:8px 0 0; color:var(--muted); }}
 .badge {{ display:inline-block; padding:4px 9px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; }}
-.pass {{ background:#d9f7e7; color:#086b3a; }}
-.warn {{ background:#fff0d1; color:#7a4a00; }}
-.fail {{ background:#ffe0e0; color:#8b1010; }}
-.unknown {{ background:#e7eaf0; color:#4c5563; }}
+.pass {{ background:#123b2a; color:#8ff0b8; }}
+.warn {{ background:#3d2b0d; color:#ffd58a; }}
+.fail {{ background:#42191c; color:#ffb4b4; }}
+.unknown {{ background:#242a35; color:#c4ccd8; }}
 table {{ width:100%; border-collapse:collapse; margin-top:10px; }}
 th,td {{ text-align:left; border-top:1px solid var(--line); padding:7px 8px; vertical-align:top; }}
 th {{ width:42%; color:var(--muted); font-weight:600; }}
