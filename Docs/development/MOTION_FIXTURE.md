@@ -10,7 +10,7 @@
 | ------ | ------ |
 | `Scripts/serve_motion_fixture.py` | 啟動本機 HTTP 服務，只負責送出頁面 |
 | `Scripts/motion_fixture.html` | 產生時間碼、逐幀計數、移動畫面與嗶聲 |
-| `Scripts/verify_content_age.py` | 讀 diagnostic log，檢查 A1／A2、FrameRateRegime、StopTail 與 ageSkew |
+| `Scripts/verify_content_age.py` | 讀 diagnostic log，檢查 A1／A2、FrameRateRegime、StopTail、ageSkew 與 video callback gap；可輸出 HTML dashboard |
 
 ## 啟動
 
@@ -35,13 +35,22 @@ R           重置
 
 頁面包含：
 
+- 左上 `TEST`／`PROFILE`／`TARGET`：標示這次測試與目標長度
+- 右上 `TIME`／`FRAME`／`FPS`／`BEEP`／`FLASH`／`ELAPSED`：可直接和錄影／播放端對照
 - 每秒變化的背景與移動條紋
-- 旋轉方塊與掃描線
-- 毫秒級 `TIME` 時間碼
-- 逐幀 `FRAME` 計數
-- 每秒一次的 1 kHz 嗶聲，與白色邊框閃爍對齊
+- 旋轉方塊與掃描線，用於 frame hold／content lag
+- 邊框每秒閃一次，`FLASH` 同步計數
+- 每秒一次的 1 kHz 嗶聲，`BEEP` 同步計數
+- 右下 legend：TIME ↔ 播放時鐘、FRAME ↔ 畫面更新、BEEP ↔ 音訊、FLASH ↔ 每秒影格
 
-`?beep=0` 可關閉聲音；聲音需要點擊頁面後才會啟動。
+查詢參數：
+
+```text
+?id=SCK-20261212-01   自訂 TEST ID
+?profile=SCK-90       自訂 PROFILE 標籤
+?duration=90          目標秒數，預設 90
+?beep=0               關閉嗶聲
+```
 
 ## 測試步驟
 
@@ -63,6 +72,9 @@ R           重置
 # 讓工具自己從 log 找來源
 python Scripts/verify_content_age.py <diagnostic.txt>
 
+# 輸出單頁 HTML dashboard
+python Scripts/verify_content_age.py <diagnostic.txt> --html report.html
+
 # 只在要確認「這段真的是 SCK／ReplayKit」時加預期來源
 python Scripts/verify_content_age.py <diagnostic.txt> --expect-source sck
 python Scripts/verify_content_age.py <diagnostic.txt> --expect-source replaykit
@@ -70,7 +82,7 @@ python Scripts/verify_content_age.py <diagnostic.txt> --expect-source replaykit
 
 `--source` 是 `--expect-source` 的舊別名。來源仍由 `[CaptureSource] backend=` 與 `[FrameRateRegime] source=` 自動判別；同一份 log 同時有 ReplayKit 與 SCK 時，取最後一段切換後的來源，避免混算兩種路徑。
 
-工具會列出：
+Dashboard 會用 `PASS`／`WARN`／`FAIL`／`資料不足` 顯示各項；不把缺少資料當成通過。CLI 會列出：
 
 ```text
 captureTimeSources

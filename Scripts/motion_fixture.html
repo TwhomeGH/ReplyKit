@@ -8,24 +8,58 @@
     :root { color-scheme: dark; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #050508; color: #fff; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     canvas { display: block; width: 100%; height: 100%; }
-    #hud { position: fixed; left: 3vmin; bottom: 3vmin; padding: 1.2vmin 2vmin; background: #000b; border: 2px solid #fff; font-size: clamp(16px, 3vmin, 44px); line-height: 1.2; white-space: pre; }
-    #hint { position: fixed; right: 3vmin; top: 3vmin; padding: 1vmin 1.5vmin; background: #000a; border: 1px solid #888; font-size: clamp(12px, 1.8vmin, 22px); }
-    #role { position: fixed; left: 3vmin; top: 3vmin; padding: 1vmin 1.5vmin; background: #000a; border: 1px solid #555; color: #bbb; font-size: clamp(11px, 1.5vmin, 18px); line-height: 1.4; }
+    .panel { position: fixed; padding: 1vmin 1.4vmin; background: #000c; border: 1px solid #444; border-radius: 2px; }
+    #role { left: 3vmin; top: 3vmin; max-width: 42vw; line-height: 1.45; font-size: clamp(12px, 1.5vmin, 20px); color: #ddd; }
+    #role strong { color: #fff; font-size: clamp(14px, 1.9vmin, 24px); }
+    #role .note { margin-top: 6px; color: #aaa; font-size: clamp(10px, 1.25vmin, 16px); }
+    #hud { left: 3vmin; bottom: 5vmin; min-width: 38vmin; font-size: clamp(15px, 2.2vmin, 32px); line-height: 1.35; white-space: pre; }
+    #legend { right: 3vmin; bottom: 5vmin; color: #bbb; font-size: clamp(10px, 1.35vmin, 18px); line-height: 1.55; }
+    #legend b { color: #fff; }
+    #hint { left: 50%; bottom: 5vmin; transform: translateX(-50%); color: #bbb; font-size: clamp(10px, 1.35vmin, 18px); white-space: nowrap; }
+    #progress { position: fixed; left: 0; right: 0; bottom: 0; height: 0.7vmin; background: #222; }
+    #bar { height: 100%; width: 0; background: #00e5ff; transition: width 0.12s linear; }
     .hidden { display: none !important; }
+    @media (max-width: 900px) {
+      #legend { display: none; }
+      #role { max-width: 55vw; }
+    }
   </style>
 </head>
 <body>
   <canvas id="stage"></canvas>
-  <div id="role">MOTION FIXTURE<br>測試訊號，不是診斷工具<br>分析：verify_content_age.py</div>
-  <div id="hint">點一下開始 · Space 暫停 · F 全螢幕 · R 重置</div>
-  <div id="hud">尚未開始</div>
+  <div id="role" class="panel">
+    <strong>MOTION FIXTURE</strong><br>
+    TEST <span id="roleTest">—</span><br>
+    PROFILE <span id="roleProfile">—</span><br>
+    TARGET <span id="roleTarget">—</span>
+    <div class="note">測試訊號，不是診斷工具<br>分析：verify_content_age.py</div>
+  </div>
+  <div id="hud" class="panel">尚未開始</div>
+  <div id="legend" class="panel hidden">
+    <b>對照參考</b><br>
+    TIME ↔ 播放時鐘<br>
+    FRAME ↔ 畫面更新<br>
+    BEEP ↔ 音訊標記<br>
+    FLASH ↔ 每秒影格
+  </div>
+  <div id="hint" class="panel">點一下開始 · Space 暫停 · F 全螢幕 · R 重置</div>
+  <div id="progress"><div id="bar"></div></div>
   <script>
     const canvas = document.getElementById('stage');
     const ctx = canvas.getContext('2d');
     const hud = document.getElementById('hud');
     const hint = document.getElementById('hint');
+    const legend = document.getElementById('legend');
+    const bar = document.getElementById('bar');
     const params = new URLSearchParams(location.search);
     const beepEnabled = params.get('beep') !== '0';
+    const requestedTarget = Number(params.get('duration') || 90);
+    const targetSeconds = Number.isFinite(requestedTarget) && requestedTarget > 0 ? requestedTarget : 0;
+    const profile = params.get('profile') || 'default';
+    const testId = params.get('id') || makeTestId();
+    document.getElementById('roleTest').textContent = testId;
+    document.getElementById('roleProfile').textContent = profile;
+    document.getElementById('roleTarget').textContent = targetSeconds ? `${targetSeconds}s` : 'none';
     let started = false;
     let paused = false;
     let startAt = 0;
@@ -33,6 +67,17 @@
     let lastWholeSecond = -1;
     let audio = null;
     let frames = 0;
+    let beeps = 0;
+    let flashes = 0;
+    let fps = null;
+    let fpsFrames = 0;
+    let fpsAt = 0;
+
+    function makeTestId() {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, '0');
+      return `MF-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    }
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -63,6 +108,22 @@
       osc.stop(at + 0.07);
     }
 
+    function updateHud(seconds, pausedNow) {
+      const frameText = String(frames).padStart(6, '0');
+      const fpsText = fps === null ? '—' : fps.toFixed(1);
+      const targetText = targetSeconds ? `${seconds.toFixed(1)} / ${targetSeconds}s` : `${seconds.toFixed(1)} s`;
+      bar.style.width = targetSeconds ? `${Math.min(100, seconds / targetSeconds * 100)}%` : '0%';
+      hud.textContent = [
+        `TIME  ${seconds.toFixed(3)} s`,
+        `FRAME ${frameText}`,
+        `FPS   ${fpsText}`,
+        `BEEP  ${beeps}${beepEnabled ? '' : ' OFF'}  FLASH ${flashes}`,
+        `ELAPSED ${targetText}`,
+        'ROLE  MOTION STIMULUS / NOT DIAGNOSTIC',
+        pausedNow ? 'PAUSED' : 'RUNNING'
+      ].join('\n');
+    }
+
     function draw(t) {
       requestAnimationFrame(draw);
       if (!started) return;
@@ -72,9 +133,21 @@
       const justFlipped = whole !== lastWholeSecond;
       if (!paused && justFlipped) {
         lastWholeSecond = whole;
-        if (audio) beep(audio.currentTime + 0.01);
+        flashes += 1;
+        if (audio) {
+          beep(audio.currentTime + 0.01);
+          beeps += 1;
+        }
       }
-      if (!paused) frames += 1;
+      if (!paused) {
+        frames += 1;
+        fpsFrames += 1;
+        if (t - fpsAt >= 500) {
+          fps = fpsFrames * 1000 / Math.max(1, t - fpsAt);
+          fpsFrames = 0;
+          fpsAt = t;
+        }
+      }
 
       const w = innerWidth, h = innerHeight;
       const phase = (seconds * 0.35) % 1;
@@ -109,18 +182,13 @@
       ctx.fillStyle = '#00e5ff';
       ctx.fillRect(0, scanY, w, Math.max(2, h * 0.004));
 
+      // 邊框每秒閃一次；只改邊框，不讓整個畫面過曝。
       const flash = justFlipped ? Math.max(0, 1 - (seconds - whole) * 8) : 0;
       ctx.strokeStyle = `rgba(255,255,255,${0.25 + flash * 0.75})`;
       ctx.lineWidth = Math.max(4, w * 0.008);
       ctx.strokeRect(0, 0, w, h);
 
-      hud.textContent = [
-        `TIME  ${seconds.toFixed(3)} s`,
-        `FRAME ${String(frames).padStart(6, '0')}`,
-        `BEEP  ${whole}s ${beepEnabled ? 'ON' : 'OFF'}`,
-        `ROLE  MOTION STIMULUS / NOT DIAGNOSTIC`,
-        paused ? 'PAUSED' : 'RUNNING'
-      ].join('\n');
+      updateHud(seconds, paused);
     }
     requestAnimationFrame(draw);
 
@@ -129,7 +197,10 @@
       await ensureAudio();
       started = true;
       startAt = performance.now();
+      fpsAt = startAt;
+      fpsFrames = 0;
       hint.classList.add('hidden');
+      legend.classList.remove('hidden');
     }
 
     addEventListener('pointerdown', async () => { await start(); }, { passive: true });
@@ -142,13 +213,18 @@
           paused = true;
         } else {
           startAt = performance.now() - pauseOffset;
+          fpsAt = performance.now();
+          fpsFrames = 0;
           paused = false;
         }
       } else if (event.key.toLowerCase() === 'r') {
         started = false; paused = false; startAt = 0; frames = 0;
+        beeps = 0; flashes = 0; fps = null; fpsFrames = 0; fpsAt = 0;
         lastWholeSecond = -1; pauseOffset = 0;
         hud.textContent = '尚未開始';
         hint.classList.remove('hidden');
+        legend.classList.add('hidden');
+        bar.style.width = '0%';
       } else if (event.key.toLowerCase() === 'f') {
         if (document.fullscreenElement) document.exitFullscreen();
         else document.documentElement.requestFullscreen?.();

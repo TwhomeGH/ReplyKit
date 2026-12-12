@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.12 Motion fixture reference UI 與 HTML dashboard（GMT+8）
+
+- `motion_fixture.html` 增加 `TEST`／`PROFILE`／`TARGET`、`FPS`、`BEEP`／`FLASH` 計數、`ELAPSED` 與進度條；右下新增對照 legend（TIME／FRAME／BEEP／FLASH）。
+- 保留每秒邊框閃爍與 1 kHz 嗶聲，但不再需要猜測要對照什麼；`?id=`、`?profile=`、`?duration=` 可標示場次。
+- `verify_content_age.py` 新增 `--html`：輸出無外部依賴的單頁 dashboard，含 A1／A2、FrameRateRegime、StopTail、ageSkew、video callback gap、BuildInfo 與 warnings；狀態使用 `PASS`／`WARN`／`FAIL`／`資料不足`。
+- 新增 BuildInfo 與 video gap 解析及 HTML escaping 測試；`python -m unittest Scripts.test_verify_content_age` 5 tests 通過。
+- 本地 `py_compile` 與 Markdown 檢查通過；尚未改動擷取或診斷資料本身。
+
 ## 2026.12.12 接入直播影片長 gap 上限（GMT+8）
 
 - HaishinKit pin 更新為 `c2cf60459ab0be822a3c02f00265522850fda9cf`；`RTMPTimestamp` 新增可選 `maxForwardGapSeconds`，`RTMPStream` 對 video 套用 2 秒上限。
