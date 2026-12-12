@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.12.13 新增 VideoSession 生命週期診斷（GMT+8）
+
+- HaishinKit `VideoCodec` 新增 `[VideoSession]` 事件：start／stop／sessionChanged／create／invalid／reset。
+- 用來確認背景中 `-12903` 後，是否真的在背景內建立新 session，而不是只有 reset 後沒有下一幀。
+- HaishinKit pin 更新至 `792ebab9`；尚未實機驗證，也沒有改變背景重建策略。
+
 ## 2026.12.13 更正 SCK 背景生命週期文件（GMT+8）
 
 - 依 Apple iOS 27 ScreenCaptureKit 文件更正背景說明：`screen-capture` 背景模式用於 full-display 擷取持續，`audio` 用於麥克風；不是靠 BGTask 輪替維持。
