@@ -3,18 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>ReplyKit Motion Fixture</title>
+  <title>ReplyKit Motion Fixture — 測試訊號</title>
   <style>
     :root { color-scheme: dark; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #050508; color: #fff; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     canvas { display: block; width: 100%; height: 100%; }
     #hud { position: fixed; left: 3vmin; bottom: 3vmin; padding: 1.2vmin 2vmin; background: #000b; border: 2px solid #fff; font-size: clamp(16px, 3vmin, 44px); line-height: 1.2; white-space: pre; }
     #hint { position: fixed; right: 3vmin; top: 3vmin; padding: 1vmin 1.5vmin; background: #000a; border: 1px solid #888; font-size: clamp(12px, 1.8vmin, 22px); }
+    #role { position: fixed; left: 3vmin; top: 3vmin; padding: 1vmin 1.5vmin; background: #000a; border: 1px solid #555; color: #bbb; font-size: clamp(11px, 1.5vmin, 18px); line-height: 1.4; }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <canvas id="stage"></canvas>
+  <div id="role">MOTION FIXTURE<br>測試訊號，不是診斷工具<br>分析：verify_content_age.py</div>
   <div id="hint">點一下開始 · Space 暫停 · F 全螢幕 · R 重置</div>
   <div id="hud">尚未開始</div>
   <script>
@@ -116,6 +118,7 @@
         `TIME  ${seconds.toFixed(3)} s`,
         `FRAME ${String(frames).padStart(6, '0')}`,
         `BEEP  ${whole}s ${beepEnabled ? 'ON' : 'OFF'}`,
+        `ROLE  MOTION STIMULUS / NOT DIAGNOSTIC`,
         paused ? 'PAUSED' : 'RUNNING'
       ].join('\n');
     }

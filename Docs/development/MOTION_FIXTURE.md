@@ -1,11 +1,21 @@
 # Motion Fixture 與 A1／A2 驗收
 
-這份 fixture 用來取代靜態畫面測試。靜態畫面沒有新內容可以落後，不能證明抓幀時間、內容年齡閘門或 A/V 對齊；必須讓畫面持續有可辨識的變化。
+這是**測試訊號產生器**，不是診斷工具。它只負責讓畫面持續有可辨識的變化，並產生每秒一次的嗶聲；擷取完成後，診斷仍由 `Scripts/verify_content_age.py` 讀取 diagnostic log。
+
+靜態畫面沒有新內容可以落後，不能證明抓幀時間、內容年齡閘門或 A/V 對齊；因此需要這份 motion stimulus。
+
+## 角色
+
+| 檔案 | 角色 |
+| ------ | ------ |
+| `Scripts/serve_motion_fixture.py` | 啟動本機 HTTP 服務，只負責送出頁面 |
+| `Scripts/motion_fixture.html` | 產生時間碼、逐幀計數、移動畫面與嗶聲 |
+| `Scripts/verify_content_age.py` | 讀 diagnostic log，檢查 A1／A2、FrameRateRegime、StopTail 與 ageSkew |
 
 ## 啟動
 
 ```bash
-python Scripts/motion_fixture.py
+python Scripts/serve_motion_fixture.py
 ```
 
 預設開啟：
@@ -14,7 +24,7 @@ python Scripts/motion_fixture.py
 http://127.0.0.1:8787/motion_fixture.html
 ```
 
-也可以直接開 `Scripts/motion_fixture.html`。頁面操作：
+也可以直接開 `Scripts/motion_fixture.html`；頁面左上角會標示「測試訊號，不是診斷工具」。頁面操作：
 
 ```text
 點一下      開始
@@ -45,7 +55,7 @@ R           重置
 
 3. 推流或錄影至少 60–120 秒，讓畫面持續有動作。
 4. 若要驗證 A2 的內容年齡閾值，搭配背景負載或長場次；單純播放 fixture 不一定會產生超過 200ms 的 stale。
-5. 結束後取得診斷 log。
+5. 結束後取得診斷 log，再用 `verify_content_age.py` 分析。
 
 ## 檢查工具
 

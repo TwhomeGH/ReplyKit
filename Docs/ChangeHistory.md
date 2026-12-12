@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.12 釐清 motion fixture 是測試訊號而非診斷工具（GMT+8）
+
+- 將 `Scripts/motion_fixture.py` 改名為 `Scripts/serve_motion_fixture.py`；它只啟動本機 HTTP 服務，不讀 log、不判定 A1／A2。
+- `motion_fixture.html` 左上角固定標示「測試訊號，不是診斷工具」，HUD 增加角色列，控制提示補上 `verify_content_age.py`。
+- `MOTION_FIXTURE.md` 開頭改成角色表：server／fixture／diagnostic 三者分開；`Docs/README.md` 與 `TODO.md` 同步新路徑。
+- 本地 `python Scripts/serve_motion_fixture.py --help` 與 Markdown 檢查通過；未改動擷取或診斷行為。
+
 ## 2026.12.11 修正 AdOverlay 過期測試邊界（GMT+8）
 
 - `AdOverlayQueueTests.nextReturnsFIFOAndExpiresOldEntries` 原本用 `maxAge + 0.1`，會讓第二筆也超過 10 秒而被正確丟棄；改用 `maxAge` 邊界，反映「剛好 10 秒仍可取出」的契約。

@@ -519,7 +519,7 @@ API 遷移屬後續技術評估，不作為以上功能完成的條件；需要�
 - [ ] ReplayKit 編碼前緩衝側載驗證：`replayKitVideoBufferMB` 已走 Socket 傳遞；待實機確認 UI 12 MB 時 log 出現 `bytes=0/12582912`，並檢查 `capacityDrops`／`expiredDrops`／`oversizedDrops`。
 - [ ] AEC 路徑驗證：原音／DSP × AEC ON／OFF 四組實機確認，預期 log `[AudioAEC] engine=haishinKitMixer|replayKitDSP|none`；DSP 模式不應再同時啟用 mixer AEC。
 - [ ] 音訊能力 UI 實機驗證：依 captureBackend 切換 ReplayKit／SCK，確認停用狀態、AEC 引擎說明與下一次推流生效文案；尚未 push。
-- [ ] Motion fixture 實機驗收：已建置 `Scripts/motion_fixture.py`／`verify_content_age.py`；待 SCK／ReplayKit 各錄一段動態畫面，確認 displayTime、contentAgeDropped／flush 與 A/V 對齊。
+- [ ] Motion fixture 實機驗收：已建置 `Scripts/serve_motion_fixture.py`／`Scripts/motion_fixture.html`／`Scripts/verify_content_age.py`；待 SCK／ReplayKit 各錄一段動態畫面，確認 displayTime、contentAgeDropped／flush 與 A/V 對齊。
 - [ ] AdOverlay 爆量實機驗收：用 raw `AdOverlay` 連續送 3–5 筆，確認 active 不被打斷、queueFull/expired 有 `[AdOverlay]` 診斷、PiP 保活與通知不重複；尚未 push。
 - [ ] ReplayKit mic 時鐘 A/B：目前改為 `mainTrack=1`／`outputFormatTrack=0`；待實機確認 App 有聲＋mic 有聲、mic 停止 fallback，以及 `CaptureAudioGap`／`alignDrop` 是否改變。
 - [ ] MetricReports 深層報告實機驗收：確認新 `.report.json`／`.meta.json` 可列出、可分享，深層 payload 不再 crash；待 push／CI／實機。

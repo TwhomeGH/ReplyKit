@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """啟動 ReplyKit motion fixture 的本機 HTTP 服務。
 
-不需要外部套件；預設只綁定 127.0.0.1。頁面提供走動時間碼、逐幀計數、
-移動條紋與每秒一次的 1kHz 嗶聲，用來驗證抓幀時間、內容年齡與影音對齊。
+這支程式只負責把 `motion_fixture.html` 送到瀏覽器；它不是診斷工具，
+也不讀取 diagnostic log。fixture 提供持續變化的畫面、時間碼、逐幀計數
+與每秒一次的 1 kHz 嗶聲，讓 SCK／ReplayKit 有可辨識的內容可擷取。
+
+擷取完成後，請用 `Scripts/verify_content_age.py` 分析 diagnostic log。
 """
 
 from __future__ import annotations
@@ -48,8 +51,10 @@ def main() -> int:
     port = available_port(args.host, args.port)
     server = http.server.ThreadingHTTPServer((args.host, port), handler)
     url = f"http://{args.host}:{port}/motion_fixture.html"
-    print(f"Motion fixture: {url}")
-    print("點一下頁面開始；Space 暫停，F 全螢幕，R 重置。")
+    print(f"Motion fixture server: {url}")
+    print("用途：產生持續變化的測試畫面與嗶聲，不是診斷工具。")
+    print("診斷：python Scripts/verify_content_age.py <diagnostic.txt>")
+    print("操作：點一下開始，Space 暫停，F 全螢幕，R 重置。")
     if not args.no_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:
