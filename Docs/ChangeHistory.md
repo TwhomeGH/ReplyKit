@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.12.13 SCK 連線中斷時更新前台狀態（GMT+8）
+
+- `ScreenCaptureSource` 在收到 `Close requested ... reason=recvLoopEnded／recvLoopError／serverClose` 或 `NetConnection.Connect.Closed／Failed` 時，立即把發布階段改為 `reconnect`，呼叫 `publishingChanged(false, ...)`，不再等可能卡住的 Close 流程。
+- 新增 30 秒重連 watchdog；仍未回到 published 時走 `publishingFailed`，避免前台永遠顯示直播中。
+- 這修正的是狀態回報，不改 RTMP 重連策略本身；背景無 PiP 時仍可能先發生連線中斷。
+
 ## 2026.12.13 影片 gap 壓縮可切換（GMT+8）
 
 - HaishinKit `RTMPStream` 新增 `videoGapCompressionLimit`／`setVideoGapCompressionLimit`；預設仍是 2 秒，`nil` 代表保留來源 video gap、不做 clamp。

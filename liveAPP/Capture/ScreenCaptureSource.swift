@@ -252,6 +252,8 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
     private var operation: Task<Void, Never>?
     private var diagnostics: Task<Void, Never>?
     private var serverStatusTask: Task<Void, Never>?
+    /// 連線中斷後的重連觀察；超過期限仍未回到發布就標記失敗，避免 UI 停在直播中。
+    private var transportWatchdogTask: Task<Void, Never>?
     private var ownsAudioSession = false
     private var previousIdleTimerDisabled: Bool?
     private var audioObservers: [NSObjectProtocol] = []
@@ -657,6 +659,10 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
                 let detail = CaptureErrorDiagnostics.sanitize(
                     "code=\(status.code) level=\(status.level) description=\(status.description)", secrets: logSecrets)
                 sendlog(message: "[CaptureServerStatus] session=\(logSession) \(detail)")
+                if status.code == RTMPConnection.Code.connectClosed.rawValue
+                    || status.code == RTMPConnection.Code.connectFailed.rawValue {
+                    self.handleTransportLoss(reason: "status=\(status.code)")
+                }
             }
         }
         await conn.setOnLog { [weak self] event in
@@ -671,6 +677,13 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
                 guard let self, self.state.id?.uuidString == logSession,
                       self.state.phase != .stopping, self.state.phase != .idle else { return }
                 self.telemetry.consume(message: event.message, detail: event.detail, now: event.timestamp)
+                // recvLoopEnded／serverClose 會先關閉底層連線；Close 流程可能卡在 drain，
+                // status 不一定及時送出，所以在事件層先更新 UI 與重連狀態。
+                if event.message.contains("reason=recvLoopEnded")
+                    || event.message.contains("reason=recvLoopError")
+                    || event.message.contains("reason=serverClose") {
+                    self.handleTransportLoss(reason: event.message)
+                }
                 // 重連成功只代表恢復發布流程；收到本次的新輸出才恢復直播狀態。
                 if self.publishingStage == "rtmp.publish",
                    event.message == "publish throughput",
@@ -737,6 +750,27 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         telemetry.targetBitrate = audio.bitRate
         await pipeline.mixer.addOutput(stream)
     }
+    /// 連線中斷時先更新 UI 與 telemetry，不等待可能卡住的 Close 流程。
+    /// 重連成功仍要等新的 publish throughput 才回到直播中；逾時則標記失敗。
+    private func handleTransportLoss(reason: String) {
+        guard state.phase == .streaming, !cleaningPublishing else { return }
+        guard publishingStage == "published" || publishingStage == "rtmp.publish" else { return }
+        publishingStage = "reconnect"
+        telemetry.stage = "reconnect"
+        telemetry.stageStartedAt = Date()
+        telemetryChanged(telemetry)
+        publishingChanged(false, "ScreenCaptureKit 連線中斷，重連中")
+        sendlog(message: "[CaptureSource] session=\(state.id?.uuidString ?? "none") transportLost reason=\(reason)")
+        let session = state.id
+        transportWatchdogTask?.cancel()
+        transportWatchdogTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            guard !Task.isCancelled, let self, self.state.id == session,
+                  self.publishingStage == "reconnect" else { return }
+            await self.publishingFailed("ScreenCaptureKit 連線中斷，重連逾時。")
+        }
+    }
+
     /// 同步重連生命週期；忽略舊工作與停止期間的回呼，避免收尾後重新顯示直播中。
     /// - Parameters:
     ///   - reconnect: 底層重試進度；成功仍需等待新的輸出摘要。
@@ -749,6 +783,8 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
             publishingStage = "reconnect"
             publishingChanged(false, "ScreenCaptureKit 網路重連中")
         case .succeeded:
+            transportWatchdogTask?.cancel()
+            transportWatchdogTask = nil
             publishingStage = "rtmp.publish"
         case .exhausted:
             await publishingFailed("網路重連次數已達上限，推流已停止。")
@@ -773,6 +809,8 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         _ = try await stream.publish(key)
         try Task.checkCancellation()
         publishingStage = "published"
+        transportWatchdogTask?.cancel()
+        transportWatchdogTask = nil
         logStage()
         publishingChanged(true, nil)
     }
@@ -1002,6 +1040,7 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         sendlog(message: "[CaptureSource] session=\(token) stopping publishPhase=\(publishingStage)")
         state.stopping(); update(.stopping, nil)
         serverStatusTask?.cancel(); serverStatusTask = nil
+        transportWatchdogTask?.cancel(); transportWatchdogTask = nil
         operation?.cancel(); diagnostics?.cancel()
         mark("diagnostics.wait")
         await awaitAtMost(2, task: diagnostics); diagnostics = nil
