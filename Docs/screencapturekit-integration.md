@@ -40,7 +40,7 @@ ScreenCaptureKit 路徑會呈現系統分享選擇器，取得使用者選擇後
 
 | 項目 | ScreenCaptureKit 測試版 |
 | --- | --- |
-| 全螢幕與背景擷取 | 系統選擇器、SCStream |
+| 螢幕擷取 | 系統選擇器、SCStream；full-display 背景由 `screen-capture` 模式支援 |
 | 音訊 | 系統聲音 track 0、使用者選擇的麥克風 track 1 |
 | 畫面 | 使用輸出畫布尺寸，未設定時 1920×1080；尺寸取偶數並限制在 3840×2160 範圍內 |
 | 擷取頻率 | 由系統決定（iOS 不提供 minimumFrameInterval 設定），不代表會持續交付 60 FPS |
@@ -55,6 +55,24 @@ ScreenCaptureKit 路徑會呈現系統分享選擇器，取得使用者選擇後
 | 設定即時更新、HEVC | 此測試路徑尚未接入；設定在下次開播生效，編碼固定 H.264 |
 
 這一版共用 Mixer 的建立與基本音訊配置，尚未把大型 SampleHandler 的所有影音前處理抽出。新來源不會假裝已套用 ReplayKit 專用 GPU 或音訊處理設定。選單已提示差異，切回 ReplayKit 可繼續使用既有完整功能。
+
+## 背景生命週期
+
+Apple 的 iOS 27 ScreenCaptureKit 文件說明：`screen-capture` 背景模式可讓 full-display 擷取在 App 不在前景時繼續，`audio` 模式讓麥克風持續產生樣本。因此 background 不是靠 BGTask 輪替維持，也不是 PiP 獨有能力。
+
+| 狀態 | 平台行為 | 本專案目前狀態 |
+| --- | --- | --- |
+| 前景 | 正常擷取與推流 | 正常 |
+| 背景 full-display | `screen-capture` 模式設計上可持續 | 已宣告背景模式；仍須處理 VideoToolbox session 與 RTMP 中斷 |
+| 背景 in-app／window | 不應直接假設與 full-display 相同 | 需實機驗證 |
+| 回到前景 | 可繼續擷取，但 encoder 可能需重建 | 目前會把 RTMP 中斷標記為重連中；VT session 重建尚未獨立處理 |
+| 背景中 VT 失效 | 不保證 session 可跨背景存活 | 必須在背景內嘗試重建；不能只依賴回前景重建 |
+
+Apple 官方 sample 使用 `screen-capture` + `audio`，並以 `SCRecordingOutput` 由系統處理錄製；本專案是自行接收 `CMSampleBuffer`、送 VideoToolbox 編碼與 RTMP，因此不能把系統 sample 的錄製行為直接當成已驗證的推流行為。
+
+BGTaskScheduler 只用於 socket probe、日誌與非即時工作，**不用來維持 SCStream、encoder 或 RTMP**。若使用 ScreenCaptureKit，應依 Apple 文件使用 `screen-capture` background mode，而不是輪替 BGTask。
+
+目前已知風險是 VideoToolbox 在背景／前景切換時回報 `-12903`（`kVTInvalidSessionErr`）。遊戲情境可能長時間停在背景，因此不能把「回前景才重建」當成解法；應在背景內收到錯誤後立即重建，若背景建立 session 失敗，才需要回前景重建或改用其他架構。`9b27aed` 只修正 RTMP 中斷後的狀態回報，不代表 VT session 已自動恢復。相關未完成項見 `TODO.md` 的背景影片 starvation 條目。
 
 ## 程式結構
 
@@ -97,7 +115,7 @@ Windows 可執行狀態機、有界佇列與音訊所有權的核心測試，以
 
 - 舊 SDK 與 iOS 16.6～26 維持 ReplayKit 可用；新選項不可啟動。
 - 系統選擇器取消、拒絕、重複點擊、連線期間停止、系統停止分享。
-- 主 App 切到遊戲、回到前景、直橫轉換與長時間背景推流。
+- 主 App 切到遊戲、回到前景、直橫轉換；有 PiP 的背景推流，以及無 PiP 的背景中斷／回前景恢復。
 - 麥克風開／關、系統音訊靜音、耳機切換、來電／Audio Session 中斷。
 - PiP 與 TTS 啟停期間麥克風持續、停止擷取後兩者仍可使用。
 - 與系統 ReplayKit 廣播同時啟動時只有一個來源取得鎖，失敗的一方不清理另一方的直播。

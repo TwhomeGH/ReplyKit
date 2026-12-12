@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.12.13 更正 SCK 背景生命週期文件（GMT+8）
+
+- 依 Apple iOS 27 ScreenCaptureKit 文件更正背景說明：`screen-capture` 背景模式用於 full-display 擷取持續，`audio` 用於麥克風；不是靠 BGTask 輪替維持。
+- 明確區分平台支援與本專案自行 VT／RTMP 管線的風險；背景／前景切換可能出現 `-12903`（`kVTInvalidSessionErr`），需重建 encoder session。
+- 補上 BGTaskScheduler 只做 socket／非即時工作，不用於維持 SCStream、encoder 或 RTMP。
+
 ## 2026.12.13 SCK 連線中斷時更新前台狀態（GMT+8）
 
 - `ScreenCaptureSource` 在收到 `Close requested ... reason=recvLoopEnded／recvLoopError／serverClose` 或 `NetConnection.Connect.Closed／Failed` 時，立即把發布階段改為 `reconnect`，呼叫 `publishingChanged(false, ...)`，不再等可能卡住的 Close 流程。
