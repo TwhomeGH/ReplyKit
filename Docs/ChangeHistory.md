@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.12 測試訊息不進系統通知（GMT+8）
+
+- `ChatMessage` 與 `AdOverlay` 解碼 `isTest`；壓力測試／合成訊息只顯示在 App／PiP，不送系統通知與 TTS。
+- 新增 `SystemNotificationPolicy` 集中判斷「通知開關開啟且非測試訊息」才送通知；聊天與廣告共用同一規則。
+- `AdOverlayRequest` 保留 `isTest` 到實際顯示階段，避免被佇列丟棄的請求仍產生通知。
+- `SocketServerHealth` 增加 `testMessages`、`testMessagesLastMinute` 與 `lastTestMessageAgeSeconds`；Device 頁顯示累計、最近 60 秒與最後一則時間，`[SocketServerHealth]` 摘要也能看出壓力測試是否仍在進來。
+- 補 `SystemNotificationPolicyTests`、AdOverlay 佇列的 `isTest` 傳遞測試、`TestMessageRateWindowTests` 與 `SocketServerHealthTests`；`swiftc -parse` 與 Markdown 檢查通過。
+
 ## 2026.12.12 前景通知保留在通知中心（GMT+8）
 
 - `NotificationDelegate.willPresent` 的選項由 `.banner`／`.sound` 改為 `.banner`／`.list`／`.sound`。

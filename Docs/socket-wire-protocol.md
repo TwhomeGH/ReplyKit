@@ -109,7 +109,7 @@ MetricReports 也使用同一個工具，但報告的安全深度較低（16）�
 
 | 方向 | → Server |
 | ------ | ---------- |
-| Payload | `{"type":"StreamMessage","user":String,"message":String,"img":String?,"giftImg":String?,"isMain":Bool?,"userNum":Int?,"userList":[String]?}` |
+| Payload | `{"type":"StreamMessage","user":String,"message":String,"img":String?,"giftImg":String?,"isMain":Bool?,"userNum":Int?,"userList":[String]?,"isTest":Bool?}` |
 | Server 行為 | 更新觀眾資訊、PiP 疊加層渲染聊天訊息；useTTS 允許時交由 TTS 服務判斷朗讀 |
 
 `useTTS` 為可選 JSON 布林值，省略或 `null` 時預設 `true`，相容既有發送端。`false` 只略過該則訊息的朗讀，不影響聊天顯示、觀眾資訊，也不停止正在朗讀的內容或清空既有佇列。`true` 仍受 App 的 TTS 總開關、主要訊息設定及文字篩選限制，不會強制啟用服務。字串 `"false"` 或數字不屬於合法值，會解碼失敗。
@@ -163,8 +163,8 @@ App 會在本機解碼，不發出 HTTP 請求；只接受 `;base64`，拒絕 SV
 
 | 方向 | → Server |
 | ------ | ---------- |
-| Payload | `{"type":"AdOverlay","user":String?,"text":String,"iconURL":String?,"useTTS":Bool}` |
-| Server 行為 | 系統通知（可選）+ TTS 朗讀（可選）+ **PiP 贊助橫幅疊層** |
+| Payload | `{"type":"AdOverlay","user":String?,"text":String,"iconURL":String?,"useTTS":Bool,"isTest":Bool?}` |
+| Server 行為 | 系統通知（可選）+ TTS 朗讀（可選）+ **PiP 贊助橫幅疊層**；`isTest: true` 只顯示，不送系統通知或 TTS |
 
 ```json
 {
@@ -194,7 +194,7 @@ App 會在本機解碼，不發出 HTTP 請求；只接受 `;base64`，拒絕 SV
 - 持續時間：5 秒後自動清除，最後 0.5 秒 alpha 淡出
 - 空白 `text` 在入口直接丟棄，不建立 overlay、通知或 TTS
 - 顯示中的廣告不被打斷；待顯示佇列最多 2 筆，超過時丟棄新進請求；排隊超過 10 秒視為過期
-- 通知與 TTS 跟著實際顯示的廣告送出，不跟著被丟棄的佇列請求送出
+- 通知與 TTS 跟著實際顯示的廣告送出，不跟著被丟棄的佇列請求送出；`isTest: true` 不送系統通知或 TTS
 - 診斷：`[AdOverlay] queued/dropped reason=empty|queueFull` 與 `AdOverlayQueue` 摘要
 - 頭像：非同步透過 `PiPImageCache` 取得（HTTP 或 `data:image/...;base64,...` 本機解碼），圓形裁切；無資料時顯示 `star.fill` 系統圖示。`text` 內嵌 emoji 也套用相同 data URI 限制。
 - 圖片 URL 判定：一般情況需要圖片副檔名（`.png`／`.jpg`／`.jpeg`／`.gif`／`.webp`）或合法 `data:image`。若媒體伺服器使用沒有副檔名的 `/media/<hash>`，呼叫端可把已知圖片 URL（例如 `iconURL`）放進 `knownImageURLs`；一般未知 URL 不會被誤判，會保留為文字。`text` 內的圖片位置使用 UTF-16 index，與 CoreText／NSString 對齊。

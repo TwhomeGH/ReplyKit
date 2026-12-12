@@ -21,10 +21,15 @@ struct SocketServerHealth: Sendable {
     var slowConnectionClosures: UInt64 = 0
     var maxSendSeconds: Double = 0
     var maxEnqueueWaitSeconds: Double = 0
+    var testMessages: UInt64 = 0
+    var testMessagesLastMinute: UInt64 = 0
+    var lastTestMessageAt: Date?
+    var lastTestMessageAgeSeconds: Double?
     var queue = SocketQueueDiagnostics()
 
     var logSummary: String {
-        "connections=\(connections) pendingBytes=\(pendingBytes) pendingMessages=\(pendingMessages) receiveBufferedBytes=\(receivingBytes) inFlightBytes=\(inFlightBytes) oldestSendSeconds=\(oldestSendSeconds) sampleGapSeconds=\(sampleGapSeconds) completedBytes=\(completedBytes) sendErrors=\(sendErrors) slowClosures=\(slowConnectionClosures) maxSendSeconds=\(maxSendSeconds) maxEnqueueWaitSeconds=\(maxEnqueueWaitSeconds) \(queue.summary) enqueueScope=generalMessages scope=appControlSocket peerACK=unknown"
+        let testAge = lastTestMessageAgeSeconds.map { String(format: "%.1f", $0) } ?? "none"
+        return "connections=\(connections) pendingBytes=\(pendingBytes) pendingMessages=\(pendingMessages) receiveBufferedBytes=\(receivingBytes) inFlightBytes=\(inFlightBytes) oldestSendSeconds=\(oldestSendSeconds) sampleGapSeconds=\(sampleGapSeconds) completedBytes=\(completedBytes) sendErrors=\(sendErrors) slowClosures=\(slowConnectionClosures) maxSendSeconds=\(maxSendSeconds) maxEnqueueWaitSeconds=\(maxEnqueueWaitSeconds) testMessages=\(testMessages) testMessagesLastMinute=\(testMessagesLastMinute) lastTestMessageAgeSeconds=\(testAge) \(queue.summary) enqueueScope=generalMessages scope=appControlSocket peerACK=unknown"
     }
 }
 
@@ -65,6 +70,7 @@ class SocketServer:ObservableObject, @unchecked Sendable {
     private var healthLastSample: Double?
     private var healthLastLog: Double?
     private var healthCounters = SocketServerHealth()
+    private var testMessageWindow = TestMessageRateWindow()
     private var healthInFlight: [ObjectIdentifier: (bytes: Int, started: Double)] = [:]
     /// 只計算非 probe 的實際 client，避免 loopback probe 被當成擴展已連線。
     private var clientConnections: Set<ObjectIdentifier> = []
@@ -97,6 +103,10 @@ class SocketServer:ObservableObject, @unchecked Sendable {
         }
         snapshot.inFlightBytes = healthInFlight.values.reduce(0) { $0 + $1.bytes }
         snapshot.oldestSendSeconds = healthInFlight.values.map { max(0, now - $0.started) }.max() ?? 0
+        snapshot.lastTestMessageAgeSeconds = healthCounters.lastTestMessageAt.map {
+            max(0, Date().timeIntervalSince($0))
+        }
+        snapshot.testMessagesLastMinute = testMessageWindow.count(now: now)
         snapshot.sampleGapSeconds = healthLastSample.map { max(0, now - $0) } ?? 0
         healthLastSample = now
         let published = snapshot
@@ -105,6 +115,14 @@ class SocketServer:ObservableObject, @unchecked Sendable {
             healthLastLog = now
             sendlog(message: "[SocketServerHealth] \(snapshot.logSummary)")
         }
+    }
+
+    /// 記錄一筆測試訊息；只在 Socket queue 內呼叫。
+    private func recordTestMessage() {
+        dispatchPrecondition(condition: .onQueue(queue))
+        healthCounters.testMessages &+= 1
+        healthCounters.lastTestMessageAt = Date()
+        testMessageWindow.record(now: ProcessInfo.processInfo.systemUptime)
     }
 
     /// 在序列 queue 上記錄一項工作的實際耗時；慢操作立即留一筆事證。
@@ -741,6 +759,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
         let iconURL:String?
         /// 是否使用文字轉語音（TTS）功能。
         let useTTS:Bool
+        /// 是否為壓力測試／合成資料；預設 false。
+        let isTest: Bool?
     }
 
     /// 用於表示聊天室訊息的結構，包含使用者、訊息內容以及相關屬性。
@@ -748,6 +768,8 @@ class SocketServer:ObservableObject, @unchecked Sendable {
 
         /// 是否使用文字轉語音（TTS）功能。
         let useTTS: Bool
+        /// 是否為壓力測試／合成資料；預設 false。
+        let isTest: Bool
         /// 使用者名稱，表示訊息的發送者。
         let user:String
         /// 訊息內容，表示使用者發送的文字訊息。
@@ -770,6 +792,7 @@ class SocketServer:ObservableObject, @unchecked Sendable {
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             useTTS = try container.decodeIfPresent(Bool.self, forKey: .useTTS) ?? true
+            isTest = try container.decodeIfPresent(Bool.self, forKey: .isTest) ?? false
             user = try container.decode(String.self, forKey: .user)
             message = try container.decode(String.self, forKey: .message)
             img = try container.decodeIfPresent(String.self, forKey: .img)
@@ -985,13 +1008,15 @@ class SocketServer:ObservableObject, @unchecked Sendable {
     ///  - img: 可選的使用者頭像 URL。
     ///  - giftImg: 可選的禮物圖片 URL。
     ///  - isMain: 指示訊息是否來自主要聊天室，預設為 true。
+    ///  - isTest: 是否為壓力測試／合成資料；測試訊息不送系統通知。
     ///
     func renderChatMessage(
         user: String,
         msg: String,
         img: String?,
         giftImg: String?,
-        isMain:Bool = true
+        isMain:Bool = true,
+        isTest: Bool = false
     ) {
         let now = Date()
         guard now.timeIntervalSince(lastMessageTime) >= messageThrottleInterval else {
@@ -1000,11 +1025,11 @@ class SocketServer:ObservableObject, @unchecked Sendable {
         lastMessageTime = now
 
         logTo(
-            "取得聊天室訊息:\(user):\(msg) Img:\(String(describing: img)) GIFT:\(String(describing: giftImg)) isMain:\(isMain)"
+            "取得聊天室訊息:\(user):\(msg) Img:\(String(describing: img)) GIFT:\(String(describing: giftImg)) isMain:\(isMain) isTest:\(isTest)"
         )
 
 
-        if isNotifyApp {
+        if SystemNotificationPolicy.shouldPost(isNotifyEnabled: isNotifyApp, isTest: isTest) {
             let (cleanBody, inlineImages, _) = PIPServiceMessages.extractAllImageURLs(from: msg, placeholder: "")
             postSystemNotification(title: user, body: cleanBody, imageURL: img, inlineImages: inlineImages)
         }
@@ -1357,10 +1382,12 @@ class SocketServer:ObservableObject, @unchecked Sendable {
                 }
                 let iconURL = dict.iconURL
                 let useTTS = dict.useTTS
-                logTo("收到廣告訊息:\(user) - \(text) Icon:\(String(describing: iconURL)) TTS:\(useTTS)")
+                let isTest = dict.isTest ?? false
+                if isTest { recordTestMessage() }
+                logTo("收到廣告訊息:\(user) - \(text) Icon:\(String(describing: iconURL)) TTS:\(useTTS) isTest:\(isTest)")
                 // 通知、TTS 與佇列顯示由 PIPService 在真正 present 時統一處理。
                 Task { @MainActor in
-                    PIPService.shared.addAdOverlay(user: user, text: text, iconURL: iconURL, useTTS: useTTS)
+                    PIPService.shared.addAdOverlay(user: user, text: text, iconURL: iconURL, useTTS: useTTS, isTest: isTest)
                 }
 
 
@@ -1411,11 +1438,12 @@ class SocketServer:ObservableObject, @unchecked Sendable {
                     return
                 }
 
+                if dict.isTest { recordTestMessage() }
 
-                renderChatMessage(user: user, msg: msg, img: img, giftImg: giftImg, isMain: isMain)
+                renderChatMessage(user: user, msg: msg, img: img, giftImg: giftImg, isMain: isMain, isTest: dict.isTest)
 
                 // 單則訊息只能略過朗讀；是否啟用及文字篩選仍由 TTSService 判斷。
-                if dict.useTTS {
+                if dict.useTTS && !dict.isTest {
                     let (speechText, _, _) = PIPServiceMessages.extractAllImageURLs(
                         from: msg, placeholder: "")
                     Task { @MainActor in

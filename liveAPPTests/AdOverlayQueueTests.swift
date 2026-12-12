@@ -52,6 +52,18 @@ struct AdOverlayQueueTests {
         #expect(queue.presented == 1)
     }
 
+    @Test func testAdKeepsTestFlagThroughQueue() {
+        var queue = AdOverlayQueue()
+        let result = queue.enqueue(
+            user: "u", text: "測試廣告", iconURL: nil, useTTS: false, isTest: true,
+            now: 10, active: false)
+        guard case .present(let request) = result else {
+            Issue.record("預期直接顯示")
+            return
+        }
+        #expect(request.isTest)
+    }
+
     @Test func removeAllClearsPendingButKeepsCounters() {
         var queue = AdOverlayQueue()
         _ = queue.enqueue(user: "u", text: "一", iconURL: nil, useTTS: false,

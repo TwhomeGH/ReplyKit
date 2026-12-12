@@ -423,10 +423,10 @@ final class PIPService: NSObject, ObservableObject, @unchecked Sendable {
     // MARK: - Ad Overlay
     /// 入口 admission：空白文字直接丟棄，active 時排入有界佇列。
     @MainActor
-    func addAdOverlay(user: String, text: String, iconURL: String?, useTTS: Bool) {
+    func addAdOverlay(user: String, text: String, iconURL: String?, useTTS: Bool, isTest: Bool = false) {
         let now = CACurrentMediaTime()
         let admission = adOverlayQueue.enqueue(
-            user: user, text: text, iconURL: iconURL, useTTS: useTTS,
+            user: user, text: text, iconURL: iconURL, useTTS: useTTS, isTest: isTest,
             now: now, active: adOverlayActive)
         switch admission {
         case .present(let request):
@@ -524,8 +524,12 @@ final class PIPService: NSObject, ObservableObject, @unchecked Sendable {
 
     /// 通知與 TTS 跟著實際顯示的廣告走，不跟著被丟棄的佇列請求走。
     private func deliverAdSideEffects(_ request: AdOverlayRequest) {
+        guard !request.isTest else { return }
         let knownImageURLs = request.iconURL.map { [$0] } ?? []
-        if userDefaults?.bool(forKey: "isNotifyChat") ?? false {
+        if SystemNotificationPolicy.shouldPost(
+            isNotifyEnabled: userDefaults?.bool(forKey: "isNotifyChat") ?? false,
+            isTest: request.isTest
+        ) {
             let (cleanBody, inlineImages, _) = PIPServiceMessages.extractAllImageURLs(
                 from: request.text, placeholder: "", knownImageURLs: knownImageURLs)
             postSystemNotification(title: request.user, body: cleanBody,

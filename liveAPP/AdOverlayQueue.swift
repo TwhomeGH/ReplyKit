@@ -6,6 +6,7 @@ struct AdOverlayRequest: Equatable, Sendable {
     let text: String
     let iconURL: String?
     let useTTS: Bool
+    let isTest: Bool
     let receivedAt: TimeInterval
 }
 
@@ -42,6 +43,7 @@ struct AdOverlayQueue {
         text: String,
         iconURL: String?,
         useTTS: Bool,
+        isTest: Bool = false,
         now: TimeInterval,
         active: Bool
     ) -> AdOverlayAdmission {
@@ -56,6 +58,7 @@ struct AdOverlayQueue {
             text: trimmed,
             iconURL: iconURL,
             useTTS: useTTS,
+            isTest: isTest,
             receivedAt: now)
         guard active else {
             presented += 1
