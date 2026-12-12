@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.13 設備頁縮小更新邊界（GMT+8）
+
+- `DeviceView` 不再直接觀察影片、音訊、AVLag、擷取與 Socket 健康度模型；各卡片改成獨立 View，由卡片自己觀察需要的模型，避免單一健康度更新讓整頁重算。
+- `MixerPipelineCard` 與 `StreamDiagnosticsSections` 不再由設備頁傳入 `Date()`；卡片自己計算目前時間，避免每次 body 更新都產生新的時間輸入。
+- 設備頁內容改用 `LazyVStack`，減少一次建立所有區段。
+- 這一輪只調整更新邊界與卡片觀察範圍，尚未批次化 `DeviceView.sample()` 的多個 `@State` 寫入，也尚未重排卡片版面；需用實機拖動頁面時觀察 `[MainThread]` 與音訊 gap 是否改善。
+
 ## 2026.12.12 測試訊息不進系統通知（GMT+8）
 
 - `ChatMessage` 與 `AdOverlay` 解碼 `isTest`；壓力測試／合成訊息只顯示在 App／PiP，不送系統通知與 TTS。

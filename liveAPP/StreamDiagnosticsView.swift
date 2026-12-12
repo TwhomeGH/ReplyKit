@@ -82,7 +82,7 @@ struct MixerRatePoint: Identifiable {
 /// 兩種來源共用的 Mixer 輸出圖表；不將輸出 FPS 當作來源擷取 FPS 或網路完成率。
 struct MixerPipelineCard: View {
     let audio: Bool
-    let now: Date
+    private var now: Date { Date() }
     @ObservedObject private var model = StreamDiagnosticsModel.shared
 
     var body: some View {
@@ -191,8 +191,8 @@ struct MixerPipelineCard: View {
 
 /// 設定、實測 Mixer 資料、編碼事件與傳輸完成分開呈現；缺值不轉成零。
 struct StreamDiagnosticsSections: View {
-    /// 由設備頁前景採樣提供時間，避免每個區塊各自啟動計時器。
-    let now: Date
+    /// 由卡片自己取樣時間，避免設備頁每秒重算時把新的 Date() 傳進來。
+    private var now: Date { Date() }
     @ObservedObject private var model = StreamDiagnosticsModel.shared
 
     var body: some View {

@@ -528,7 +528,6 @@ final class SystemDiskIO {
 }
 
 struct DeviceView: View {
-    @ObservedObject private var socketHealthServer = SocketServer.shared
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var isVisible = false
@@ -541,10 +540,6 @@ struct DeviceView: View {
     @State private var systemCPUText = "尚未取樣"
     @State private var appCPUPercent = 0.0
     @ObservedObject private var laManager = StreamActivityManager.shared
-    @ObservedObject private var capture = CaptureCoordinator.shared
-    @ObservedObject private var videoHealth = VideoHealthModel.shared
-    @ObservedObject private var audioHealth = AudioHealthModel.shared
-    @ObservedObject private var avLag = AVLagModel.shared
 
     @State private var appFootprintMB: Double = 0
     @State private var appResidentMB: Double = 0
@@ -577,7 +572,7 @@ struct DeviceView: View {
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                LazyVStack(alignment: .leading, spacing: 24) {
                     deviceSectionHeader("系統資源", systemImage: "cpu",
                                         detail: "裝置、記憶體、儲存與系統效能")
                     AdaptiveSettingsColumns(width: max(0, geometry.size.width - 2 * SettingsCardLayoutPolicy.pagePadding)) {
@@ -598,25 +593,23 @@ struct DeviceView: View {
                                         detail: "來源、混合輸出與影音時間戳觀測")
                     AdaptiveSettingsColumns(width: max(0, geometry.size.width - 2 * SettingsCardLayoutPolicy.pagePadding)) {
                         outputSizeCard
-                        MixerPipelineCard(audio: false, now: Date())
-                        videoPipelineCard
+                        MixerPipelineCard(audio: false)
+                        DeviceVideoPipelineCard()
                     } trailing: {
-                        if capture.streamTelemetry.pipelineSampledAt != nil {
-                            capturePipelineCard
-                        }
-                        MixerPipelineCard(audio: true, now: Date())
-                        audioPipelineCard
-                        avLagCard
+                        DeviceCapturePipelineCard()
+                        MixerPipelineCard(audio: true)
+                        DeviceAudioPipelineCard()
+                        DeviceAVLagCard()
                     }
 
                     deviceSectionHeader("連線與傳輸", systemImage: "network",
                                         detail: "網路介面、RTMP 與 App／擴展控制通道")
                     AdaptiveSettingsColumns(width: max(0, geometry.size.width - 2 * SettingsCardLayoutPolicy.pagePadding)) {
                         networkCard
-                        socketHealthCard
+                        DeviceSocketHealthCard()
                         liveActivityCard
                     } trailing: {
-                        StreamDiagnosticsSections(now: Date())
+                        StreamDiagnosticsSections()
                     }
                 }
                 .frame(maxWidth: SettingsCardLayoutPolicy.maximumContentWidth, alignment: .leading)
@@ -830,261 +823,18 @@ struct DeviceView: View {
     }
 
     /// 設備診斷卡片；沿用頁面採樣與服務狀態。
-    private var capturePipelineCard: some View {
-        SettingsDashboardCard("ScreenCaptureKit 本機管線") {
-            CapturePipelineStatusView(sampledAt: capture.streamTelemetry.pipelineSampledAt, now: Date())
-            Text(capture.streamTelemetry.sourceQueues ?? "尚未取得來源佇列").font(.caption)
-            Text(capture.streamTelemetry.mixerAudio ?? "尚未取得混音資料").font(.caption)
-            Text("來源與混音計數不代表 RTMP 已送出；共用輸出圖表涵蓋兩種來源，進階健康圖表仍由 ReplayKit 擴展提供。")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-    }
+
 
     /// A/V 內容延遲入口；數值用於回放 retime 交叉參考，不用來直接宣稱口型偏移。
-    private var avLagCard: some View {
-        SettingsDashboardCard(header: { Label("A/V Lag", systemImage: "waveform.path.ecg") }) {
-            NavigationLink(AppLanguage.localized("avLag.open")) { AVLagReportView() }
-            if let latest = avLag.latest {
-                Text("\(AppLanguage.localized("avLag.videoAge")): \(seconds(latest.videoContentAge)) · \(AppLanguage.localized("avLag.queue")): \(seconds(latest.videoQueueAge)) · \(AppLanguage.localized("avLag.oldest")): \(latest.videoQueueOldestAge.map { seconds($0) } ?? AppLanguage.localized("avLag.queueEmpty"))")
-                    .font(.caption)
-                Text("\(AppLanguage.localized("avLag.sourceDelta")): \(seconds(latest.sourcePTSDelta)) · \(AppLanguage.localized("avLag.samples")): \(avLag.samples.count)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(AppLanguage.localized("avLag.empty"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(AppLanguage.localized("avLag.footer"))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-    }
 
-    private func seconds(_ value: Double?) -> String {
-        value.map { String(format: "%.3f s", $0) } ?? "unknown"
-    }
+
+
 
     /// 設備診斷卡片；沿用頁面採樣與服務狀態。
-    private var videoPipelineCard: some View {
-        SettingsDashboardCard(header: { Label("ReplayKit 影片進階診斷", systemImage: "waveform.path.ecg") }) {
-            pipelineFreshness(videoHealth.lastUpdatedAt)
-            Text("最後回報狀態: \(videoHealth.latestStatus)")
-                .foregroundColor(videoHealth.latestStatus == "healthy" ? .green : .orange)
 
-            DisclosureGroup("layout.pipelineDetails") {
-                VStack(alignment: .leading, spacing: 10) {
-            Chart {
-                ForEach(videoHealth.inputHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("FPS", pt.value),
-                        series: .value("Series", "Input")
-                    )
-                    .foregroundStyle(.blue)
-                }
-                ForEach(videoHealth.processedHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("FPS", pt.value),
-                        series: .value("Series", "Processed")
-                    )
-                    .foregroundStyle(.green)
-                }
-                ForEach(videoHealth.droppedHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("FPS", pt.value),
-                        series: .value("Series", "Dropped")
-                    )
-                    .foregroundStyle(.red)
-                }
-            }
-            .chartYAxisLabel("FPS")
-            .chartYScale(domain: 0...70)
-            .frame(height: 140)
-
-            Chart {
-                ForEach(videoHealth.timeoutHistory) { pt in
-                    BarMark(
-                        x: .value("Time", pt.time),
-                        y: .value("Timeout", pt.value)
-                    )
-                    .foregroundStyle(.purple)
-                }
-            }
-            .chartYAxisLabel("Timeout/s")
-            .frame(height: 90)
-
-            Chart {
-                ForEach(videoHealth.latencyHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("Latency", pt.value),
-                        series: .value("Series", "GPU Latency")
-                    )
-                    .foregroundStyle(.orange)
-                }
-            }
-            .chartYAxisLabel("completion ms")
-            .frame(height: 90)
-
-            let input = videoHealth.inputHistory.last?.value ?? 0
-            let processed = videoHealth.processedHistory.last?.value ?? 0
-            let dropped = videoHealth.droppedHistory.last?.value ?? 0
-            let timeout = videoHealth.timeoutHistory.last?.value ?? 0
-            Text("Input: \(input, specifier: "%.1f") fps  Processed: \(processed, specifier: "%.1f") fps")
-                .font(.caption)
-            Text("Dropped: \(dropped, specifier: "%.1f") fps  Timeout: \(timeout, specifier: "%.0f")/s")
-                .font(.caption)
-                .foregroundColor(timeout > 0 || dropped > 0 ? .orange : .secondary)
-            Text("Input range: \(videoHealth.lastInputRange)  Processed range: \(videoHealth.lastProcessedRange)")
-                .font(.caption2)
-                .foregroundColor(.secondary)
-            Text("GPU completion: \(videoHealth.lastLatencyText)")
-                .font(.caption2)
-                .foregroundColor(.orange)
-            }
-            }
-        }
-    }
 
     /// 設備診斷卡片；沿用頁面採樣與服務狀態。
-    private var audioPipelineCard: some View {
-        SettingsDashboardCard(header: { Label("ReplayKit 音訊進階診斷", systemImage: "waveform") }) {
-            pipelineFreshness(audioHealth.lastUpdatedAt)
-            Text("最後回報狀態: \(audioHealth.latestStatus)")
-                .foregroundColor(audioHealth.latestStatus == "healthy" ? .green : .orange)
 
-            DisclosureGroup("layout.pipelineDetails") {
-                VStack(alignment: .leading, spacing: 10) {
-            Text("每秒音訊 buffer 數；每個 buffer 包含多個取樣。")
-                .font(.caption)
-                .foregroundColor(.secondary)
-
-            Chart {
-                ForEach(audioHealth.appFPSHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("buffers/s", pt.value),
-                        series: .value("Series", "App")
-                    )
-                    .foregroundStyle(.blue)
-                }
-                ForEach(audioHealth.micFPSHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("buffers/s", pt.value),
-                        series: .value("Series", "Mic")
-                    )
-                    .foregroundStyle(.green)
-                }
-            }
-            .chartYAxisLabel("Input buffers/s")
-            .frame(height: 140)
-
-            Chart {
-                ForEach(audioHealth.alignDropHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("Samples/s", pt.value),
-                        series: .value("Series", "align drop")
-                    )
-                    .foregroundStyle(.red)
-                }
-                ForEach(audioHealth.skipHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("Samples/s", pt.value),
-                        series: .value("Series", "skip silence")
-                    )
-                    .foregroundStyle(.orange)
-                }
-                ForEach(audioHealth.noDataHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("Samples/s", pt.value),
-                        series: .value("Series", "underrun")
-                    )
-                    .foregroundStyle(.purple)
-                }
-                ForEach(audioHealth.alignFireHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("Samples/s", pt.value),
-                        series: .value("Series", "align fire")
-                    )
-                    .foregroundStyle(.pink)
-                }
-            }
-            .chartYAxisLabel("samples/s")
-            .frame(height: 110)
-
-            Chart {
-                ForEach(audioHealth.mixerOutHistory) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("buffers/s", pt.value),
-                        series: .value("Series", "Mixer out")
-                    )
-                    .foregroundStyle(.teal)
-                }
-            }
-            .chartYAxisLabel("Mixer buffers/s")
-            .frame(height: 90)
-
-            Chart {
-                ForEach(audioHealth.outCh0History) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("RMS", pt.value),
-                        series: .value("Series", "Out L")
-                    )
-                    .foregroundStyle(.blue)
-                }
-                ForEach(audioHealth.outCh1History) { pt in
-                    LineMark(
-                        x: .value("Time", pt.time),
-                        y: .value("RMS", pt.value),
-                        series: .value("Series", "Out R")
-                    )
-                    .foregroundStyle(.red)
-                }
-            }
-            .chartYAxisLabel("output ch RMS")
-            .chartYScale(domain: 0...1)
-            .frame(height: 90)
-
-            let appFPS = audioHealth.appFPSHistory.last?.value ?? 0
-            let micFPS = audioHealth.micFPSHistory.last?.value ?? 0
-            let alignDrop = audioHealth.alignDropHistory.last?.value ?? 0
-            let alignFire = audioHealth.alignFireHistory.last?.value ?? 0
-            let skip = audioHealth.skipHistory.last?.value ?? 0
-            let noData = audioHealth.noDataHistory.last?.value ?? 0
-            Text("App: \(appFPS, specifier: "%.1f") buffers/s  Mic: \(micFPS, specifier: "%.1f") buffers/s")
-                .font(.caption)
-            Text("align drop: \(alignDrop, specifier: "%.0f")/s  skip: \(skip, specifier: "%.0f")/s  underrun: \(noData, specifier: "%.0f")/s")
-                .font(.caption)
-                .foregroundColor(alignDrop > 0 || noData > 0 ? .orange : .secondary)
-            Text("Range (buffers/s) App: \(audioHealth.lastAppRange)  Mic range: \(audioHealth.lastMicRange)")
-                .font(.caption2)
-                .foregroundColor(.secondary)
-            Text("PTS gap max: \(audioHealth.lastGapText)  RMS: \(audioHealth.lastRMSText)")
-                .font(.caption2)
-                .foregroundColor(.secondary)
-            Text("Output \(audioHealth.lastOutChText)")
-                .font(.caption2)
-                .foregroundColor(.secondary)
-            Text("align fire: \(alignFire, specifier: "%.1f")/s  diff: \(audioHealth.lastAlignDiffSamples, specifier: "%.0f") smp")
-                .font(.caption2)
-                .foregroundColor(alignFire > 0 ? .orange : .secondary)
-            Text("align inserted: \(audioHealth.lastAlignInserted, specifier: "%.0f")/s  overflow drop: \(audioHealth.lastOverflowDropped, specifier: "%.0f")/s")
-                .font(.caption2)
-                .foregroundColor(.secondary)
-            }
-            }
-        }
-    }
 
     /// 區段各自排欄，避免整頁由兩個獨立長欄造成跨主題錯位。
     private func deviceSectionHeader(_ title: String, systemImage: String,
@@ -1099,67 +849,12 @@ struct DeviceView: View {
     }
 
     /// 設備診斷卡片；沿用頁面採樣與服務狀態。
-    private var socketHealthCard: some View {
-        SettingsDashboardCard(header: { Label("Socket 伺服器健康度", systemImage: "network") }) {
-            Text("App／擴展控制通道 · \(socketHealthServer.listenerStatus)")
-            if let health = socketHealthServer.health {
-                Text("取樣：\(health.sampledAt.formatted(date: .omitted, time: .standard)) · 每 5 秒更新")
-                    .font(.caption).foregroundStyle(.secondary)
-                socketHealthRow("連線數", "\(health.connections)")
-                Divider()
-                Text("測試訊息").font(.subheadline.bold())
-                socketHealthRow("累計", "\(health.testMessages)")
-                socketHealthRow("最近 60 秒", "\(health.testMessagesLastMinute) 則")
-                socketHealthRow("最後一則", health.lastTestMessageAgeSeconds.map { DiagnosticAge.text($0) } ?? "尚無")
-                Divider()
-                Text("目前收送").font(.subheadline.bold())
-                socketHealthRow("待送訊息", "\(health.pendingMessages)")
-                socketHealthRow("待送資料", socketByteCount(health.pendingBytes))
-                socketHealthRow("傳送中資料", socketByteCount(health.inFlightBytes))
-                socketHealthRow("接收緩衝", socketByteCount(health.receivingBytes))
-                socketHealthRow("最久傳送等待", String(format: "%.2f 秒", health.oldestSendSeconds))
-                socketHealthRow("取樣間隔", String(format: "%.1f 秒", health.sampleGapSeconds))
-                Divider()
-                Text("本次程序累計／最大值").font(.subheadline.bold())
-                socketHealthRow("一般訊息最大入列等待", String(format: "%.3f 秒", health.maxEnqueueWaitSeconds))
-                socketHealthRow("最大傳送耗時", String(format: "%.2f 秒", health.maxSendSeconds))
-                socketHealthRow("Queue 最大等待", String(format: "%.3f 秒", health.queue.maxWaitSeconds))
-                socketHealthRow("Queue 最大工作", String(format: "%.3f 秒", health.queue.maxWorkSeconds))
-                socketHealthRow("Queue 慢操作", "\(health.queue.slowWorkCount)")
-                if !health.queue.lastSlowWork.isEmpty {
-                    socketHealthRow("最近慢操作", "\(health.queue.lastSlowWork) · \(String(format: "%.3f 秒", health.queue.lastSlowWorkSeconds))")
-                }
-                socketHealthRow("傳送錯誤", "\(health.sendErrors)")
-                socketHealthRow("慢速連線關閉", "\(health.slowConnectionClosures)")
-                Divider()
-                Text("每分鐘記錄摘要；取樣間隔可能包含背景暫停。本機傳送完成不代表對端已處理，這不是 RTMP 串流健康度。")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                Text("等待首次取樣").foregroundStyle(.secondary)
-            }
-        }
-    }
+
 
     /// 窄視窗放不下標籤和值時改成上下排列，保留完整內容與固定閱讀順序。
-    private func socketHealthRow(_ title: String, _ value: String) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).fixedSize()
-                Spacer(minLength: 12)
-                Text(value).monospacedDigit().fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).foregroundStyle(.secondary)
-                Text(value).monospacedDigit()
-            }
-        }
-        .lineLimit(nil)
-        .fixedSize(horizontal: false, vertical: true)
-    }
 
-    private func socketByteCount(_ value: Int) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .file)
-    }
+
+
 
     private var liveActivityCard: some View {
         SettingsDashboardCard(header: { Label("即時動態 Live Activity", systemImage: "sparkles.tv") }) {
@@ -1193,18 +888,7 @@ struct DeviceView: View {
     }
 
     /// 不把歷史 healthy 視為目前正常；兩張圖各自顯示最後收到資料的時間。
-    private func pipelineFreshness(_ updatedAt: Date?) -> some View {
-        Group {
-            if let updatedAt {
-                let age = max(0, Date().timeIntervalSince(updatedAt))
-                Text("來源：ReplayKit 擴展 · 距更新 \(DiagnosticAge.text(age))" + (age > 15 ? " · 資料已過期" : ""))
-                    .font(.caption).foregroundStyle(age > 15 ? Color.orange : Color.secondary)
-            } else {
-                Text("來源：ReplayKit 擴展 · 尚未收到資料")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
+
 
     private var uptimeString: String {
         let s = Int(ProcessInfo.processInfo.systemUptime)
@@ -1294,5 +978,379 @@ struct DeviceView: View {
         if pageInHistory.count > maxHistory { pageInHistory.removeFirst() }
         if pageOutHistory.count > maxHistory { pageOutHistory.removeFirst() }
         if appWriteHistory.count > maxHistory { appWriteHistory.removeFirst() }
+    }
+}
+
+
+// MARK: - 獨立觀察的設備診斷卡片
+
+private struct DeviceVideoPipelineCard: View {
+    @ObservedObject private var model = VideoHealthModel.shared
+
+    var body: some View {
+
+        SettingsDashboardCard(header: { Label("ReplayKit 影片進階診斷", systemImage: "waveform.path.ecg") }) {
+            devicePipelineFreshness(model.lastUpdatedAt)
+            Text("最後回報狀態: \(model.latestStatus)")
+                .foregroundColor(model.latestStatus == "healthy" ? .green : .orange)
+
+            DisclosureGroup("layout.pipelineDetails") {
+                VStack(alignment: .leading, spacing: 10) {
+            Chart {
+                ForEach(model.inputHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("FPS", pt.value),
+                        series: .value("Series", "Input")
+                    )
+                    .foregroundStyle(.blue)
+                }
+                ForEach(model.processedHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("FPS", pt.value),
+                        series: .value("Series", "Processed")
+                    )
+                    .foregroundStyle(.green)
+                }
+                ForEach(model.droppedHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("FPS", pt.value),
+                        series: .value("Series", "Dropped")
+                    )
+                    .foregroundStyle(.red)
+                }
+            }
+            .chartYAxisLabel("FPS")
+            .chartYScale(domain: 0...70)
+            .frame(height: 140)
+
+            Chart {
+                ForEach(model.timeoutHistory) { pt in
+                    BarMark(
+                        x: .value("Time", pt.time),
+                        y: .value("Timeout", pt.value)
+                    )
+                    .foregroundStyle(.purple)
+                }
+            }
+            .chartYAxisLabel("Timeout/s")
+            .frame(height: 90)
+
+            Chart {
+                ForEach(model.latencyHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("Latency", pt.value),
+                        series: .value("Series", "GPU Latency")
+                    )
+                    .foregroundStyle(.orange)
+                }
+            }
+            .chartYAxisLabel("completion ms")
+            .frame(height: 90)
+
+            let input = model.inputHistory.last?.value ?? 0
+            let processed = model.processedHistory.last?.value ?? 0
+            let dropped = model.droppedHistory.last?.value ?? 0
+            let timeout = model.timeoutHistory.last?.value ?? 0
+            Text("Input: \(input, specifier: "%.1f") fps  Processed: \(processed, specifier: "%.1f") fps")
+                .font(.caption)
+            Text("Dropped: \(dropped, specifier: "%.1f") fps  Timeout: \(timeout, specifier: "%.0f")/s")
+                .font(.caption)
+                .foregroundColor(timeout > 0 || dropped > 0 ? .orange : .secondary)
+            Text("Input range: \(model.lastInputRange)  Processed range: \(model.lastProcessedRange)")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            Text("GPU completion: \(model.lastLatencyText)")
+                .font(.caption2)
+                .foregroundColor(.orange)
+            }
+            }
+        }
+        }
+
+    private func devicePipelineFreshness(_ updatedAt: Date?) -> some View {
+        Group {
+            if let updatedAt {
+                let age = max(0, Date().timeIntervalSince(updatedAt))
+                Text("來源：ReplayKit 擴展 · 距更新 \(DiagnosticAge.text(age))" + (age > 15 ? " · 資料已過期" : ""))
+                    .font(.caption).foregroundStyle(age > 15 ? Color.orange : Color.secondary)
+            } else {
+                Text("來源：ReplayKit 擴展 · 尚未收到資料")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+
+private struct DeviceAudioPipelineCard: View {
+    @ObservedObject private var model = AudioHealthModel.shared
+
+    var body: some View {
+
+        SettingsDashboardCard(header: { Label("ReplayKit 音訊進階診斷", systemImage: "waveform") }) {
+            devicePipelineFreshness(model.lastUpdatedAt)
+            Text("最後回報狀態: \(model.latestStatus)")
+                .foregroundColor(model.latestStatus == "healthy" ? .green : .orange)
+
+            DisclosureGroup("layout.pipelineDetails") {
+                VStack(alignment: .leading, spacing: 10) {
+            Text("每秒音訊 buffer 數；每個 buffer 包含多個取樣。")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Chart {
+                ForEach(model.appFPSHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("buffers/s", pt.value),
+                        series: .value("Series", "App")
+                    )
+                    .foregroundStyle(.blue)
+                }
+                ForEach(model.micFPSHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("buffers/s", pt.value),
+                        series: .value("Series", "Mic")
+                    )
+                    .foregroundStyle(.green)
+                }
+            }
+            .chartYAxisLabel("Input buffers/s")
+            .frame(height: 140)
+
+            Chart {
+                ForEach(model.alignDropHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("Samples/s", pt.value),
+                        series: .value("Series", "align drop")
+                    )
+                    .foregroundStyle(.red)
+                }
+                ForEach(model.skipHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("Samples/s", pt.value),
+                        series: .value("Series", "skip silence")
+                    )
+                    .foregroundStyle(.orange)
+                }
+                ForEach(model.noDataHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("Samples/s", pt.value),
+                        series: .value("Series", "underrun")
+                    )
+                    .foregroundStyle(.purple)
+                }
+                ForEach(model.alignFireHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("Samples/s", pt.value),
+                        series: .value("Series", "align fire")
+                    )
+                    .foregroundStyle(.pink)
+                }
+            }
+            .chartYAxisLabel("samples/s")
+            .frame(height: 110)
+
+            Chart {
+                ForEach(model.mixerOutHistory) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("buffers/s", pt.value),
+                        series: .value("Series", "Mixer out")
+                    )
+                    .foregroundStyle(.teal)
+                }
+            }
+            .chartYAxisLabel("Mixer buffers/s")
+            .frame(height: 90)
+
+            Chart {
+                ForEach(model.outCh0History) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("RMS", pt.value),
+                        series: .value("Series", "Out L")
+                    )
+                    .foregroundStyle(.blue)
+                }
+                ForEach(model.outCh1History) { pt in
+                    LineMark(
+                        x: .value("Time", pt.time),
+                        y: .value("RMS", pt.value),
+                        series: .value("Series", "Out R")
+                    )
+                    .foregroundStyle(.red)
+                }
+            }
+            .chartYAxisLabel("output ch RMS")
+            .chartYScale(domain: 0...1)
+            .frame(height: 90)
+
+            let appFPS = model.appFPSHistory.last?.value ?? 0
+            let micFPS = model.micFPSHistory.last?.value ?? 0
+            let alignDrop = model.alignDropHistory.last?.value ?? 0
+            let alignFire = model.alignFireHistory.last?.value ?? 0
+            let skip = model.skipHistory.last?.value ?? 0
+            let noData = model.noDataHistory.last?.value ?? 0
+            Text("App: \(appFPS, specifier: "%.1f") buffers/s  Mic: \(micFPS, specifier: "%.1f") buffers/s")
+                .font(.caption)
+            Text("align drop: \(alignDrop, specifier: "%.0f")/s  skip: \(skip, specifier: "%.0f")/s  underrun: \(noData, specifier: "%.0f")/s")
+                .font(.caption)
+                .foregroundColor(alignDrop > 0 || noData > 0 ? .orange : .secondary)
+            Text("Range (buffers/s) App: \(model.lastAppRange)  Mic range: \(model.lastMicRange)")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            Text("PTS gap max: \(model.lastGapText)  RMS: \(model.lastRMSText)")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            Text("Output \(model.lastOutChText)")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            Text("align fire: \(alignFire, specifier: "%.1f")/s  diff: \(model.lastAlignDiffSamples, specifier: "%.0f") smp")
+                .font(.caption2)
+                .foregroundColor(alignFire > 0 ? .orange : .secondary)
+            Text("align inserted: \(model.lastAlignInserted, specifier: "%.0f")/s  overflow drop: \(model.lastOverflowDropped, specifier: "%.0f")/s")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            }
+            }
+        }
+        }
+
+    private func devicePipelineFreshness(_ updatedAt: Date?) -> some View {
+        Group {
+            if let updatedAt {
+                let age = max(0, Date().timeIntervalSince(updatedAt))
+                Text("來源：ReplayKit 擴展 · 距更新 \(DiagnosticAge.text(age))" + (age > 15 ? " · 資料已過期" : ""))
+                    .font(.caption).foregroundStyle(age > 15 ? Color.orange : Color.secondary)
+            } else {
+                Text("來源：ReplayKit 擴展 · 尚未收到資料")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+
+private struct DeviceSocketHealthCard: View {
+    @ObservedObject private var model = SocketServer.shared
+
+    var body: some View {
+
+        SettingsDashboardCard(header: { Label("Socket 伺服器健康度", systemImage: "network") }) {
+            Text("App／擴展控制通道 · \(model.listenerStatus)")
+            if let health = model.health {
+                Text("取樣：\(health.sampledAt.formatted(date: .omitted, time: .standard)) · 每 5 秒更新")
+                    .font(.caption).foregroundStyle(.secondary)
+                deviceSocketHealthRow("連線數", "\(health.connections)")
+                Divider()
+                Text("測試訊息").font(.subheadline.bold())
+                deviceSocketHealthRow("累計", "\(health.testMessages)")
+                deviceSocketHealthRow("最近 60 秒", "\(health.testMessagesLastMinute) 則")
+                deviceSocketHealthRow("最後一則", health.lastTestMessageAgeSeconds.map { DiagnosticAge.text($0) } ?? "尚無")
+                Divider()
+                Text("目前收送").font(.subheadline.bold())
+                deviceSocketHealthRow("待送訊息", "\(health.pendingMessages)")
+                deviceSocketHealthRow("待送資料", deviceSocketByteCount(health.pendingBytes))
+                deviceSocketHealthRow("傳送中資料", deviceSocketByteCount(health.inFlightBytes))
+                deviceSocketHealthRow("接收緩衝", deviceSocketByteCount(health.receivingBytes))
+                deviceSocketHealthRow("最久傳送等待", String(format: "%.2f 秒", health.oldestSendSeconds))
+                deviceSocketHealthRow("取樣間隔", String(format: "%.1f 秒", health.sampleGapSeconds))
+                Divider()
+                Text("本次程序累計／最大值").font(.subheadline.bold())
+                deviceSocketHealthRow("一般訊息最大入列等待", String(format: "%.3f 秒", health.maxEnqueueWaitSeconds))
+                deviceSocketHealthRow("最大傳送耗時", String(format: "%.2f 秒", health.maxSendSeconds))
+                deviceSocketHealthRow("Queue 最大等待", String(format: "%.3f 秒", health.queue.maxWaitSeconds))
+                deviceSocketHealthRow("Queue 最大工作", String(format: "%.3f 秒", health.queue.maxWorkSeconds))
+                deviceSocketHealthRow("Queue 慢操作", "\(health.queue.slowWorkCount)")
+                if !health.queue.lastSlowWork.isEmpty {
+                    deviceSocketHealthRow("最近慢操作", "\(health.queue.lastSlowWork) · \(String(format: "%.3f 秒", health.queue.lastSlowWorkSeconds))")
+                }
+                deviceSocketHealthRow("傳送錯誤", "\(health.sendErrors)")
+                deviceSocketHealthRow("慢速連線關閉", "\(health.slowConnectionClosures)")
+                Divider()
+                Text("每分鐘記錄摘要；取樣間隔可能包含背景暫停。本機傳送完成不代表對端已處理，這不是 RTMP 串流健康度。")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("等待首次取樣").foregroundStyle(.secondary)
+            }
+        }
+        }
+
+    private func deviceSocketHealthRow(_ title: String, _ value: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).fixedSize()
+                Spacer(minLength: 12)
+                Text(value).monospacedDigit().fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).foregroundStyle(.secondary)
+                Text(value).monospacedDigit()
+            }
+        }
+        .lineLimit(nil)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func deviceSocketByteCount(_ value: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .file)
+    }
+}
+
+
+private struct DeviceAVLagCard: View {
+    @ObservedObject private var model = AVLagModel.shared
+
+    var body: some View {
+
+        SettingsDashboardCard(header: { Label("A/V Lag", systemImage: "waveform.path.ecg") }) {
+            NavigationLink(AppLanguage.localized("avLag.open")) { AVLagReportView() }
+            if let latest = model.latest {
+                Text("\(AppLanguage.localized("avLag.videoAge")): \(deviceSeconds(latest.videoContentAge)) · \(AppLanguage.localized("avLag.queue")): \(deviceSeconds(latest.videoQueueAge)) · \(AppLanguage.localized("avLag.oldest")): \(latest.videoQueueOldestAge.map { deviceSeconds($0) } ?? AppLanguage.localized("avLag.queueEmpty"))")
+                    .font(.caption)
+                Text("\(AppLanguage.localized("avLag.sourceDelta")): \(deviceSeconds(latest.sourcePTSDelta)) · \(AppLanguage.localized("avLag.samples")): \(model.samples.count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(AppLanguage.localized("avLag.empty"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text(AppLanguage.localized("avLag.footer"))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        }
+
+    private func deviceSeconds(_ value: Double?) -> String {
+        value.map { String(format: "%.3f s", $0) } ?? "unknown"
+    }
+}
+
+
+private struct DeviceCapturePipelineCard: View {
+    @ObservedObject private var model = CaptureCoordinator.shared
+
+    var body: some View {
+        if model.streamTelemetry.pipelineSampledAt != nil {
+
+        SettingsDashboardCard("ScreenCaptureKit 本機管線") {
+            CapturePipelineStatusView(sampledAt: model.streamTelemetry.pipelineSampledAt, now: Date())
+            Text(model.streamTelemetry.sourceQueues ?? "尚未取得來源佇列").font(.caption)
+            Text(model.streamTelemetry.mixerAudio ?? "尚未取得混音資料").font(.caption)
+            Text("來源與混音計數不代表 RTMP 已送出；共用輸出圖表涵蓋兩種來源，進階健康圖表仍由 ReplayKit 擴展提供。")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+            }
     }
 }
