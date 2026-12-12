@@ -12,7 +12,7 @@
 
 `sourceStart`／`sourceLast` 是編碼後、RTMP 補償前的來源時間；`effective` 為重標後時間；`generated` 是產生的 RTMP delta 累計，不能當作網路成功送出或伺服器確認。
 
-`sourceMinusGenerated` 持續變大時，檢查 `gapsOver2s`、`clamps`、`regress`、`corrections` 與 `retime`。`generatedAVOffset` 須搭配影音各自 sourceStart，不能直接解讀為口型偏移。
+`sourceMinusGenerated` 持續變大時，檢查 `gapsOver2s`、`clamps`、`regress`、`corrections`、`retime` 與 `videoCompensation`。`videoCompensation` 是影片長 gap 被壓縮的次數；壓縮後 wire 影片時間軸會比來源短。`generatedAVOffset` 須搭配影音各自 sourceStart，不能直接解讀為口型偏移。
 
 本次只接入日誌；底層尚未公開對應的結構化快照，因此不解析日誌字串來填設備資訊。混音前後逐軌診斷與停止排空順序仍屬後續項目。
 

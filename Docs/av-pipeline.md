@@ -473,6 +473,16 @@ if timedelta < 0 || timedelta > Self.maxDelta {
 - **雙保險不需要**：`AudioMixerByMultiTrack` 已有自動重新對齊機制 — `setupAudioNodes` 重置 `sampleTime = 0`，下次 mainTrack `track(didOutput:)` 因 `sampleTime == 0` 重新設 `sampleTime`/`anchor`，`mix()` 用新基準。anchor 不需手動重置。
 - **clamp 而非回傳 0**：回傳 0 會讓 wire 時間戳停滯一幀；clamp 到 `lastNormalDelta` 讓時間戳平滑前進，下游完全察覺不到跳變。
 
+### 2026-12-12 直播影片長 gap 上限
+
+- 影片原本使用 `preserveForwardGaps`，任何向前缺口都原樣送上 wire。
+- 2026-12-11 的 SCK 場次出現約 2.0–2.6 秒 video-only 回呼缺口，audio 持續；播放器在缺口後沒有恢復。
+- `RTMPTimestamp.update` 新增可選 `maxForwardGapSeconds`，`RTMPStream` 對 video 傳入 2 秒：
+  - `gap <= 2s`：保留，維持 VFR／靜止畫面時間軸。
+  - `gap > 2s`：壓縮成 `lastNormalDelta`，避免下游看到長 video-only 空洞。
+- `publish timeline.videoCompensation` 改為 clamp 次數；`sourceMinusGenerated` 會反映被壓縮的來源時間。
+- 這只保護 RTMP 時間軸，不表示 SCK 回呼 starvation 已修復。
+
 ---
 
 ## `isActive` 失效鏈

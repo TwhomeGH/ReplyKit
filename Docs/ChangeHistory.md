@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.12 接入直播影片長 gap 上限（GMT+8）
+
+- HaishinKit pin 更新為 `c2cf60459ab0be822a3c02f00265522850fda9cf`；`RTMPTimestamp` 新增可選 `maxForwardGapSeconds`，`RTMPStream` 對 video 套用 2 秒上限。
+- 短於 2 秒的 VFR gap 保留；超過時壓縮成上一個正常 delta，避免播放器收到 2 秒以上的 video-only 空洞後停住。`publish timeline.videoCompensation` 顯示實際 clamp 次數。
+- 這是時間軸保護，不修 ScreenCaptureKit 的 video 回呼 starvation；來源端仍由 `[CaptureCallbacks]`、`[SourceTimeAudit]` 與 `[AVLag]` 觀測。
+- HaishinKit `Swift Tests` 已通過（run 48907198868）；ReplyKit iOS Unit Tests 待新 run。
+
 ## 2026.12.12 釐清 motion fixture 是測試訊號而非診斷工具（GMT+8）
 
 - 將 `Scripts/motion_fixture.py` 改名為 `Scripts/serve_motion_fixture.py`；它只啟動本機 HTTP 服務，不讀 log、不判定 A1／A2。
