@@ -14,6 +14,7 @@ final class ScreenAudioProbe: MediaMixerOutput, @unchecked Sendable {
     private var mixedFormat = "unknown"
     private var lastSourcePTS: [UInt8: Double] = [:]
     private var lastMeterTime: [String: TimeInterval] = [:]
+    private var windows: [String: AudioMeterWindow] = [:]
     private var meterInterval: TimeInterval = 1
     private let session: String
 
@@ -49,6 +50,9 @@ final class ScreenAudioProbe: MediaMixerOutput, @unchecked Sendable {
         guard let description = sample.formatDescription,
               let pointer = CMAudioFormatDescriptionGetStreamBasicDescription(description) else { return }
         let channel = track == 0 ? "app" : "mic"
+        lock.lock()
+        windows[channel, default: AudioMeterWindow()].add(sample)
+        lock.unlock()
         if shouldMeasure(channel) { report(AudioMeterPCM.rms(sample), channel: channel) }
         let a = pointer.pointee
         let signature = "formatID=\(a.mFormatID) sampleRate=\(a.mSampleRate) channels=\(a.mChannelsPerFrame) bits=\(a.mBitsPerChannel) flags=\(a.mFormatFlags) bytesPerFrame=\(a.mBytesPerFrame) framesPerPacket=\(a.mFramesPerPacket) float=\((a.mFormatFlags & kAudioFormatFlagIsFloat) != 0) nonInterleaved=\((a.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0)"
@@ -104,6 +108,7 @@ final class ScreenAudioProbe: MediaMixerOutput, @unchecked Sendable {
     func selectTrack(_ id: UInt8?, mediaType: CMFormatDescription.MediaType) async {}
     func mixer(_ mixer: MediaMixer, didOutput buffer: AVAudioPCMBuffer, when: AVAudioTime) {
         lock.lock()
+        windows["mixed", default: AudioMeterWindow()].add(buffer)
         mixedTimeline.record(pts: when.isHostTimeValid ? AVAudioTime.seconds(forHostTime: when.hostTime) : .nan,
                              frames: Int(buffer.frameLength), rate: buffer.format.sampleRate,
                              signature: String(describing: buffer.format))
@@ -127,7 +132,10 @@ final class ScreenAudioProbe: MediaMixerOutput, @unchecked Sendable {
         } else {
             interTrack = "interTrack{insufficientTracks}"
         }
-        return "delivered=\(mixedBuffers) format=\(mixedFormat) audioTimeline{\(sources) mixed{\(mixedTimeline.summary)}} \(interTrack)"
+        let meters = ["app", "mic", "mixed"].compactMap { key in
+            windows[key].map { "\(key){\($0.summary)}" }
+        }.joined(separator: " ")
+        return "delivered=\(mixedBuffers) format=\(mixedFormat) audioTimeline{\(sources) mixed{\(mixedTimeline.summary)}} \(interTrack) meters{\(meters)}"
     }
 }
 #endif

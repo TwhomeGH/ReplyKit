@@ -63,6 +63,32 @@ struct AudioMeterTests {
         #expect(!decoded.isValid)
     }
 
+    @Test func channelRMSSeparatesLeftAndRightAndDetectsSilentBlocks() throws {
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 2, interleaved: false))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16))
+        buffer.frameLength = 16
+        let channels = try #require(buffer.floatChannelData)
+        for frame in 0..<16 {
+            channels[0][frame] = 0.5
+            channels[1][frame] = 0.0
+        }
+        let rms = AudioMeterPCM.channelRMS(buffer)
+        #expect(rms.count == 2)
+        #expect(abs(rms[0] - 0.5) < 0.0001)
+        #expect(abs(rms[1]) < 0.0001)
+
+        var window = AudioMeterWindow()
+        window.add(buffer)
+        for frame in 0..<16 {
+            channels[0][frame] = 0
+            channels[1][frame] = 0
+        }
+        window.add(buffer)
+        #expect(window.blocks == 2)
+        #expect(window.zeroBlocks == 1)
+        #expect(window.summary.contains("mean=[0.3535"))
+    }
+
     @Test func pcmRMSPreservesSilenceAndAmplitude() throws {
         let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 2, interleaved: false))
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16))
