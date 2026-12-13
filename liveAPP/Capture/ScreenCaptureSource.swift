@@ -555,11 +555,14 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         await pipeline.mixer.addOutput(diagnosticsProbe)
         let audioSampleRate = StreamAudioSampleRate.load(from: defaults).sampleRate
         let audioChannels = StreamAudioChannels.load(from: defaults).channels
+        let initialMicVolume = Self.volume(defaults, key: "micVolume")
         var mixing = CaptureMediaPipeline.audioSettings(
             from: await pipeline.mixer.audioMixerSettings,
             microphone: filter.isMicrophoneEnabled,
+            preference: .appTrack,
             outputSampleRate: audioSampleRate,
-            outputChannels: audioChannels)
+            outputChannels: audioChannels,
+            microphoneVolume: initialMicVolume)
         let aecEngine = AudioEchoCancellationPolicy.resolve(
             path: .screenCaptureKit,
             useOriginalAudio: false,
@@ -569,7 +572,7 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         let echoRequested = defaults.bool(forKey: "enableEchoFix")
         sendlog(message: "[AudioAEC] path=screenCaptureKit requested=\(echoRequested) engine=\(aecEngine.rawValue)")
         mixing.tracks[0]?.volume = Self.volume(defaults, key: "appVolume")
-        mixing.tracks[1]?.volume = Self.volume(defaults, key: "micVolume")
+        mixing.tracks[1]?.volume = initialMicVolume
         sendlog(message: "[CaptureAudioSettings] session=\(session) streaming=\(mode.wantsStreaming) recording=\(mode.wantsRecording) appVolume=\(mixing.tracks[0]?.volume ?? 0) micVolume=\(mixing.tracks[1]?.volume ?? 0) mainTrack=\(mixing.mainTrack) outputFormatTrack=\(mixing.outputFormatTrack) sampleRate=\(audioSampleRate) channels=\(audioChannels) aec=\(mixing.isEchoCancellationEnabled) aecReference=\(mixing.echoCancellationReferenceTrack)")
         await pipeline.mixer.setAudioMixerSettings(mixing)
         var videoMixing = await pipeline.mixer.videoMixerSettings
@@ -620,12 +623,18 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
                     guard !Task.isCancelled else { return }
                     settings.tracks[0]?.volume = values[0]
                     settings.tracks[1]?.volume = values[1]
+                    // SCK 以 App 軌推進時鐘；mic 只作為輸入軌。mic 音量變更
+                    // 不再把時鐘切回 mic，避免 App 音訊被非 main 軌對齊吃掉。
+                    if settings.tracks[0] != nil {
+                        settings.mainTrack = 0
+                    }
                     await mixer.setAudioMixerSettings(settings)
                     guard !Task.isCancelled else { return }
+                    let applied = await mixer.audioMixerSettings
                     LiveVolumeModel.shared.reportAppliedGains(volumeSession, app: settings.tracks[0]?.volume ?? values[0],
-                                                             mic: settings.tracks[1]?.volume)
+                                                              mic: settings.tracks[1]?.volume)
                     previous = values
-                    sendlog(message: "[CaptureAudioSettings] appVolume=\(values[0]) micVolume=\(values[1]) live=true")
+                    sendlog(message: "[CaptureAudioSettings] appVolume=\(values[0]) micVolume=\(values[1]) mainTrack=\(applied.mainTrack) appliedApp=\(applied.tracks[0]?.volume ?? -1) appliedMic=\(applied.tracks[1]?.volume ?? -1) live=true")
                 }
                 do { try await Task.sleep(nanoseconds: 200_000_000) } catch { return }
             }

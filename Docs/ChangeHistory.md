@@ -1,5 +1,13 @@
 # 變更歷史
 
+## 2026.12.13 SCK 改用 App 時鐘（GMT+8）
+
+- ScreenCaptureKit 的混音時鐘改為固定 App 軌（`mainTrack=0`）；mic 只作為輸入軌。
+- `CaptureAudioRoutingPolicy` 新增 `microphoneVolume`：mic 音量 0 時 `microphoneWhenAvailable` 回退 App 時鐘；`CaptureMediaPipeline.audioSettings` 轉送此值。
+- `ScreenCaptureSource` 的音量同步不再把 `mainTrack` 切回 mic；即時日誌加入 `mainTrack` 與實際套用的 app／mic 音量。
+- 新增「mic 音量 0 回退 App」與「SCK 有 mic 仍使用 App 時鐘」測試。
+- 本機 Swift parse 與 `git diff --check` 通過；Apple CI 與實機待驗證。
+
 ## 2026.12.13 新增 VideoSession 生命週期診斷（GMT+8）
 
 - HaishinKit `VideoCodec` 新增 `[VideoSession]` 事件：start／stop／sessionChanged／create／invalid／reset。

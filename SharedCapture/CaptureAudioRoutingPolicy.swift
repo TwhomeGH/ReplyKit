@@ -28,13 +28,15 @@ enum CaptureAudioRoutingPolicy {
     /// - Parameters:
     ///   - microphone: 是否建立 mic 軌。
     ///   - preference: 時鐘偏好。
+    ///   - microphoneVolume: mic 的即時音量；0 時即使麥克風存在，也不應由 mic 主導時鐘。
     /// - Returns: 要套用到 `AudioMixerSettings` 的混音決策。
     static func resolve(microphone: Bool,
-                        preference: ClockPreference) -> Decision {
+                        preference: ClockPreference,
+                        microphoneVolume: Float = 1) -> Decision {
         let mainTrack: UInt8
         switch preference {
         case .microphoneWhenAvailable:
-            mainTrack = microphone ? 1 : 0
+            mainTrack = microphone && microphoneVolume > 0 ? 1 : 0
         case .appTrack:
             mainTrack = 0
         }

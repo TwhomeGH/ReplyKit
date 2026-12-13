@@ -59,4 +59,28 @@ struct CaptureAudioRoutingPolicyTests {
         #expect(settings.tracks[0] != nil)
         #expect(settings.tracks[1] != nil)
     }
+
+    @Test("mic 音量為 0 時回退 App 時鐘")
+    func mutedMicrophoneFallsBackToAppClock() {
+        let decision = CaptureAudioRoutingPolicy.resolve(
+            microphone: true,
+            preference: .microphoneWhenAvailable,
+            microphoneVolume: 0)
+
+        #expect(decision.mainTrack == 0)
+        #expect(decision.includesMicrophoneTrack)
+    }
+
+    @Test("ScreenCaptureKit 即使有 mic 也使用 App 時鐘")
+    func screenCaptureKitUsesAppClockWithMicrophone() {
+        let settings = CaptureMediaPipeline.audioSettings(
+            from: AudioMixerSettings(),
+            microphone: true,
+            preference: .appTrack,
+            microphoneVolume: 1)
+
+        #expect(settings.mainTrack == 0)
+        #expect(settings.tracks[0] != nil)
+        #expect(settings.tracks[1] != nil)
+    }
 }
