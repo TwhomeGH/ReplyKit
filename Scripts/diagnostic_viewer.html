@@ -151,6 +151,7 @@
         <span class="metric-note" id="metricNote"></span>
       </div>
       <div class="chart-wrap"><svg id="chart" role="img" aria-label="管線時間序列"></svg></div>
+      <div class="metric-note" id="chartLegend"></div>
       <div class="section-title">Session 總表（點列篩選日誌）</div>
       <div class="session-table" id="sessionTable"></div>
       <div class="section-title">GPU／Metal 事件</div>
@@ -555,10 +556,19 @@ function renderChart() {
     }
     if (has) rows.push({ t: point.t, values });
   }
+  const legend = $("chartLegend");
+  legend.replaceChildren();
   if (!rows.length) {
     svg.appendChild(svgEl("text", { x: 12, y: 28, fill: "#9aa3b2", "font-size": 13 })).textContent = "這個指標在此日誌沒有資料。";
     $("metricNote").textContent = "";
     return;
+  }
+  for (const [, labelText, color] of selected) {
+    const item = document.createElement("span");
+    item.style.color = color;
+    item.style.marginRight = "14px";
+    item.textContent = `● ${labelText}`;
+    legend.appendChild(item);
   }
   const W = 1000, H = 210, padL = 52, padR = 14, padT = 14, padB = 24;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -582,19 +592,45 @@ function renderChart() {
   const endLabel = svgEl("text", { x: W - padR, y: H - 6, fill: "#9aa3b2", "font-size": 10, "text-anchor": "end" });
   endLabel.textContent = formatTime(maxT);
   svg.appendChild(endLabel);
-  for (const [key, labelText, color] of selected) {
+  const gapLimit = Math.max(dashboard.bucketMs * 1.6, 1000);
+  selected.forEach(([key, labelText, color], seriesIndex) => {
     const pts = rows.filter((row) => Number.isFinite(row.values[key]));
-    if (!pts.length) continue;
-    const path = pts.map((row, index) => `${index ? "L" : "M"}${x(row.t).toFixed(1)},${y(row.values[key]).toFixed(1)}`).join(" ");
-    svg.appendChild(svgEl("path", { d: path, fill: "none", stroke: color, "stroke-width": 1.8, "stroke-linejoin": "round" }));
-  }
+    if (!pts.length) return;
+    // 只連接相鄰桶；稀疏快照不可用一條斜直線假裝中間有連續資料。
+    const segments = [];
+    let segment = [];
+    for (const row of pts) {
+      const previous = segment[segment.length - 1];
+      if (previous && row.t - previous.t > gapLimit) {
+        segments.push(segment);
+        segment = [];
+      }
+      segment.push(row);
+    }
+    if (segment.length) segments.push(segment);
+    for (const part of segments) {
+      if (part.length >= 2) {
+        const path = part.map((row, index) => `${index ? "L" : "M"}${x(row.t).toFixed(1)},${y(row.values[key]).toFixed(1)}`).join(" ");
+        const attrs = { d: path, fill: "none", stroke: color, "stroke-width": 1.8, "stroke-linejoin": "round" };
+        if (seriesIndex > 0) attrs["stroke-dasharray"] = "5 4";
+        svg.appendChild(svgEl("path", attrs));
+      }
+    }
+    const radius = rows.length > 120 ? 1.8 : 3;
+    for (const row of pts) {
+      svg.appendChild(svgEl("circle", {
+        cx: x(row.t).toFixed(1), cy: y(row.values[key]).toFixed(1), r: radius,
+        fill: color, stroke: "#0d1015", "stroke-width": 0.8
+      }));
+    }
+  });
   const summary = selected.map(([key, labelText]) => {
     const vals = rows.map((row) => row.values[key]).filter(Number.isFinite);
     if (!vals.length) return "";
     const lastValue = rows[rows.length - 1].values[key];
     return `${labelText}: min ${Math.min(...vals).toFixed(2)} · max ${Math.max(...vals).toFixed(2)} · last ${Number.isFinite(lastValue) ? lastValue.toFixed(2) : "—"}`;
   }).filter(Boolean).join("   |   ");
-  $("metricNote").textContent = `${summary} · 每 ${Math.round(dashboard.bucketMs / 1000)} 秒一桶 · ${rows.length} 桶`;
+  $("metricNote").textContent = `${summary} · 每 ${Math.round(dashboard.bucketMs / 1000)} 秒一桶 · ${rows.length} 桶（${rows.length < 3 ? "資料點較少，僅顯示標記" : "缺桶處不連線"}）`;
 }
 
 (async function boot() {

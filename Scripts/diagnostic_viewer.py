@@ -237,6 +237,8 @@ def parse_line(number: int, raw: str) -> LogLine:
 
     session_match = SESSION.search(body)
     session = session_match.group(1) if session_match else None
+    if session and session.lower() in {"none", "unknown", "null", "nil"}:
+        session = None
 
     fields = parse_fields(body)
     # 只留下合理大小的值；parse_fields 已將巢狀葉節點保留為短字串。

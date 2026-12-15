@@ -81,6 +81,13 @@ class DiagnosticViewerTests(unittest.TestCase):
                 text,
             )
 
+    def test_placeholder_session_values_are_ignored(self):
+        line = viewer.parse_line(
+            1,
+            "2026/12/15 下午5:49:36: liveApp:[AVLag] session=none state=idle",
+        )
+        self.assertIsNone(line.session)
+
     def test_prefixed_timestamp_with_milliseconds_and_nested_fields(self):
         line = viewer.parse_line(
             1,
