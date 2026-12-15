@@ -36,6 +36,7 @@ python Scripts/diagnostic_viewer.py <log.txt> --port 8777
   - 時間序列圖表以自適應分桶（最多約 360 桶）顯示 `replayInFlight`、`replayBusyPercent`、`replayFailed`、`replaySubmitMs`、`vtMaxWaitMs`、`vtFiltered`、`vtElapsedMs`、`frameRate`（source／output FPS）、`gpuFailures` 與 `audioMixedZero`。
   - 累積計數遇到 collector／pipeline 重建導致 counter reset 時會重新起算並在摘要標記 `resets`，不把 reset 當成負的增量。
   - GPU／Metal 失敗事件列表可直接跳回原始行查上下文。
+  - 保留 `origin=main|extension`（`UseESocket:` 轉送的擴展日誌與主 App 日誌分開）；VT 健康摘要分別顯示 `VT main／SCK` 與 `VT extension／ReplayKit`，避免把兩條生命週期不同的管線混算。
 - 分頁：預設 300 筆，按「載入更多」繼續。
 - 時間範圍：全部時間、最近 15 分鐘／1 小時／6 小時／24 小時，或自訂 `datetime-local` 起訖。
   - 靜態診斷檔的「最近 N」以**檔案最新時間**為錨點，不是以開啟瀏覽器的現在時間；這樣三天前的長測仍能正確看最後一小時。

@@ -88,6 +88,7 @@ class DiagnosticViewerTests(unittest.TestCase):
             "path=metal submitted=563 completed=563 failed=0 inFlight=0 busyPercent=64.6",
         )
         self.assertEqual(line.category, "ReplayVideoProcessing")
+        self.assertEqual(line.origin, "extension")
         self.assertTrue(line.time)
         self.assertIsNotNone(line.epoch_ms)
         self.assertEqual(line.fields["submitted"], "563")
@@ -100,6 +101,7 @@ class DiagnosticViewerTests(unittest.TestCase):
         self.assertEqual(nested.fields["encoderHealth.state"], "healthy")
         self.assertEqual(nested.fields["encoderHealth.filtered"], "11")
         self.assertEqual(nested.fields["encoderPressure.maxWaitMs"], "96.4")
+        self.assertEqual(nested.origin, "main")
 
     def test_dashboard_summarizes_counters_reset_and_gpu_event(self):
         lines = self.parse([
@@ -124,6 +126,8 @@ class DiagnosticViewerTests(unittest.TestCase):
         vt = dashboard["summary"]["vt"]
         self.assertEqual(vt["healthStates"]["healthy"], 1)
         self.assertEqual(vt["filteredMax"], 11)
+        self.assertEqual(dashboard["summary"]["vtByOrigin"]["main"]["snapshots"], 1)
+        self.assertEqual(dashboard["summary"]["vtByOrigin"]["extension"]["snapshots"], 0)
         self.assertEqual(dashboard["summary"]["frameRate"]["lastSourceFPS"], 60)
         self.assertEqual(dashboard["summary"]["audio"]["lastMixedZero"], 1)
         self.assertTrue(dashboard["series"])

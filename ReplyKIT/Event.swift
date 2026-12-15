@@ -234,8 +234,7 @@ final class LogManager {
 
     private let logQueue = DispatchQueue(
         label: "com.liveapp.logQueue",
-        qos: .background,
-        attributes: .concurrent
+        qos: .background
     )
 
     private var localLogBuffer: [String] = []
@@ -322,11 +321,15 @@ final class LogManager {
     }
 
     private init() {
-        setupFlushTimer()
+        setupFlushTimerLocked()
     }
 
     // MARK: 提前結束
     func forceFlush() {
+        logQueue.sync { self.forceFlushLocked() }
+    }
+
+    private func forceFlushLocked() {
         guard !localLogBuffer.isEmpty else { return }
         let bufferCopy = localLogBuffer
         localLogBuffer = []
@@ -411,6 +414,10 @@ final class LogManager {
     }
 
     func setupFlushTimer() {
+        logQueue.sync { self.setupFlushTimerLocked() }
+    }
+
+    private func setupFlushTimerLocked() {
         flushTimer?.cancel()
         flushTimer = nil
 

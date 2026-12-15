@@ -305,7 +305,7 @@ struct LogDiagnosticExportView: View {
         work = Task {
             defer { busy = false }
             do {
-                let snapshot = try await AppLogPersister.shared.diagnosticSnapshot()
+                let snapshot = try await AppLogPersister.shared.diagnosticSnapshot(start: lower, end: upper)
                 let job = Task.detached(priority: .utility) {
                     // 快照可能含未遮蔽憑證，工作結束即清理，原始 log.txt 不受影響。
                     defer {

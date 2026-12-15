@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.16 修正擴展日誌 race 與診斷匯出範圍（GMT+8）
+
+- `ReplyKIT/Event.swift` 的 `LogManager.logQueue` 改為 serial queue；`forceFlush()` 與 `setupFlushTimer()` 統一切到 logQueue 上執行，避免 `localLogBuffer`／`batcher`／timer 與呼叫端跨執行緒同時存取。
+- `AppLogPersister.diagnosticSnapshot(start:end:)` 匯出前先 flush 主檔並 `synchronize`／關閉寫入 handle，再依時間範圍只選重疊的封存檔，不再無條件複製全部 archives；匯出入口帶入實際上下界。
+- 診斷檢視器保留 `origin=main|extension`，VT 摘要分 `main／SCK` 與 `extension／ReplayKit`；更新 `Docs/development/DIAGNOSTIC_LOG_VIEWER.md`。
+- `swiftc -parse` 與 `Scripts/test_diagnostic_viewer.py`（13 項）通過；Swift 實機／CI 待確認。
+
 ## 2026.12.15 診斷檢視器加入結構化總覽與時間序列（GMT+8）
 
 - `diagnostic_viewer.py` 修正前綴時間戳（如 `UseESocket:`、`HaishinKit:`）與毫秒解析；時間範圍、排序與分桶不再漏掉 ReplayKit／HaishinKit 行。

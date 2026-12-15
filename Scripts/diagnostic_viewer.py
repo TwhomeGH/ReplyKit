@@ -29,10 +29,10 @@ TEMPLATE = ROOT / "diagnostic_viewer.html"
 DEFAULT_PORT = 8766
 
 TIMESTAMP = re.compile(
-    r"^(?:[A-Za-z][A-Za-z0-9_]*:)?\s*"
-    r"(\d{4}/\d{2}/\d{2}\s+"
+    r"^(?:(?P<prefix>[A-Za-z][A-Za-z0-9_]*):)?\s*"
+    r"(?P<time>\d{4}/\d{2}/\d{2}\s+"
     r"(?:(?:凌晨|清晨|早晨|早上|上午|中午|下午|傍晚|晚上|深夜)\s*)?"
-    r"\d{1,2}:\d{2}:\d{2}(?:\.\d+)?):\s*(.*)$"
+    r"\d{1,2}:\d{2}:\d{2}(?:\.\d+)?):\s*(?P<body>.*)$"
 )
 LOCAL_TIMESTAMP = re.compile(
     r"^(\d{4})/(\d{1,2})/(\d{1,2})\s+"
@@ -64,6 +64,7 @@ class LogLine:
     message: str
     fields: dict[str, str] = field(default_factory=dict)
     epoch_ms: int | None = None
+    origin: str = "main"
 
     def as_dict(self) -> dict:
         return {
@@ -75,6 +76,7 @@ class LogLine:
             "message": self.message,
             "fields": self.fields,
             "epoch": self.epoch_ms,
+            "origin": self.origin,
         }
 
 
@@ -215,8 +217,11 @@ def parse_local_timestamp(text: str) -> int | None:
 def parse_line(number: int, raw: str) -> LogLine:
     raw = raw.rstrip("\r\n")
     match = TIMESTAMP.match(raw)
+    origin = "main"
     if match:
-        time_text, body = match.group(1), match.group(2)
+        time_text, body = match.group("time"), match.group("body")
+        if match.group("prefix") == "UseESocket" or body.startswith("ReplyKit:"):
+            origin = "extension"
     else:
         time_text, body = "", raw
 
@@ -246,6 +251,7 @@ def parse_line(number: int, raw: str) -> LogLine:
         message=body,
         fields=fields,
         epoch_ms=parse_local_timestamp(time_text),
+        origin=origin,
     )
 
 
@@ -489,6 +495,11 @@ def build_dashboard(lines: list[LogLine]) -> dict:
                                ("vtDelivered", delivered)):
                 if value is not None:
                     item[key] = value
+            prefix = "vtMain" if line.origin == "main" else "vtExtension"
+            for key, value in (("Failed", failed), ("Filtered", filtered),
+                               ("MaxWaitMs", max_wait), ("ElapsedMs", elapsed)):
+                if value is not None:
+                    item[prefix + key] = value
         elif category == "CaptureVideoProcessing" and line.epoch_ms is not None:
             sck["snapshots"] += 1
             failed = _number(fields, "failed")
@@ -561,19 +572,64 @@ def build_dashboard(lines: list[LogLine]) -> dict:
             if len(gpu_events) < 60:
                 gpu_events.append({
                     "n": line.number, "time": line.time, "epoch": line.epoch_ms,
-                    "message": message[:320],
+                    "origin": line.origin, "message": message[:320],
                 })
             if line.epoch_ms is not None:
                 item = point(line)
                 item["gpuFailures"] = item.get("gpuFailures", 0) + 1
 
     # Counter 重設時 submitted/completed 的差值可能為負；上面的累計已處理 resets。
+    vt_by_origin: dict[str, dict] = {}
+    for origin in ("main", "extension"):
+        stats = {
+            "snapshots": 0, "healthStates": Counter(), "pressureStates": Counter(),
+            "failedMax": 0, "droppedMax": 0, "filteredMax": 0,
+            "sessionChangedMax": 0, "maxWaitMs": 0.0, "elapsedMinMs": None,
+            "elapsedMaxMs": None, "lastSubmitted": 0, "lastDelivered": 0,
+        }
+        for line in lines:
+            if line.origin != origin or "VideoQueue publish=" not in line.message:
+                continue
+            stats["snapshots"] += 1
+            fields = line.fields
+            state = fields.get("encoderHealth.state")
+            pressure = fields.get("encoderPressure.state")
+            if state:
+                stats["healthStates"][state] += 1
+            if pressure:
+                stats["pressureStates"][pressure] += 1
+            for name, field, mode in (
+                ("failedMax", "encoderHealth.failed", "max"),
+                ("droppedMax", "encoderHealth.dropped", "max"),
+                ("filteredMax", "encoderHealth.filtered", "max"),
+                ("sessionChangedMax", "encoder.encoderSessionChanged", "max"),
+            ):
+                value = _number(fields, field)
+                if value is not None:
+                    stats[name] = max(stats[name], int(value))
+            max_wait = _number(fields, "encoderPressure.maxWaitMs")
+            elapsed = _number(fields, "encoderPressure.elapsedMs")
+            if max_wait is not None:
+                stats["maxWaitMs"] = max(stats["maxWaitMs"], max_wait)
+            if elapsed is not None:
+                stats["elapsedMinMs"] = elapsed if stats["elapsedMinMs"] is None else min(stats["elapsedMinMs"], elapsed)
+                stats["elapsedMaxMs"] = elapsed if stats["elapsedMaxMs"] is None else max(stats["elapsedMaxMs"], elapsed)
+            submitted = _number(fields, "encoder.encoderSubmitted")
+            delivered = _number(fields, "encoder.encoderDelivered")
+            if submitted is not None:
+                stats["lastSubmitted"] = int(submitted)
+            if delivered is not None:
+                stats["lastDelivered"] = int(delivered)
+        vt_by_origin[origin] = dict(
+            stats, healthStates=dict(stats["healthStates"]),
+            pressureStates=dict(stats["pressureStates"]))
 
     def clean_summary() -> dict:
         return {
             "replay": dict(replay, paths=dict(replay["paths"])),
             "vt": dict(vt, healthStates=dict(vt["healthStates"]),
                        pressureStates=dict(vt["pressureStates"])),
+            "vtByOrigin": vt_by_origin,
             "sck": sck,
             "frameRate": dict(frame, states=dict(frame["states"])),
             "audio": audio,

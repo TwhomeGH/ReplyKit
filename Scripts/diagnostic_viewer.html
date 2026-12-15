@@ -137,7 +137,9 @@
           <option value="replayBusyPercent">ReplayKit busyPercent</option>
           <option value="replayFailed">ReplayKit failed</option>
           <option value="replaySubmitMs">ReplayKit submitToCompletionMs</option>
-          <option value="vtMaxWaitMs">VT maxWaitMs</option>
+          <option value="vtMaxWaitMs">VT maxWaitMs（全部）</option>
+          <option value="vtMainMaxWaitMs">VT maxWaitMs（main／SCK）</option>
+          <option value="vtExtensionMaxWaitMs">VT maxWaitMs（extension／ReplayKit）</option>
           <option value="vtFiltered">VT filtered</option>
           <option value="vtElapsedMs">VT elapsedMs</option>
           <option value="frameRate">FrameRate source／output FPS</option>
@@ -454,6 +456,9 @@ function renderDashboard(d) {
   dashboard = d;
   const s = d.summary;
   const replay = s.replay, vt = s.vt, gpu = s.gpu, frame = s.frameRate, audio = s.audio;
+  const vtByOrigin = s.vtByOrigin || {};
+  const vtMain = vtByOrigin.main || { snapshots: 0, failedMax: 0, filteredMax: 0, maxWaitMs: 0, healthStates: {} };
+  const vtExt = vtByOrigin.extension || { snapshots: 0, failedMax: 0, filteredMax: 0, maxWaitMs: 0, healthStates: {} };
   const health = Object.entries(vt.healthStates || {}).map(([k, v]) => `${k} ${v}`).join(" · ") || "—";
   const frameStates = Object.entries(frame.states || {}).map(([k, v]) => `${k} ${v}`).join(" · ") || "—";
   $("pipelineCards").replaceChildren(
@@ -461,9 +466,10 @@ function renderDashboard(d) {
     card("Metal failed / inFlight max", `${replay.failedMax} / ${replay.inFlightMax}`, replay.failedMax > 0 ? "var(--error)" : "var(--ok)"),
     card("Metal busy / submit max", `${replay.busyMax.toFixed(1)}% / ${replay.submitMsMax.toFixed(1)}ms`, replay.busyMax >= 90 ? "var(--warn)" : undefined),
     card("GPU failures / rebuilds", `${gpu.failures} / ${gpu.rebuilds}`, gpu.failures > 0 ? "var(--error)" : "var(--ok)"),
-    card("VideoToolbox health", health, vt.healthStates.healthy === vt.snapshots ? "var(--ok)" : "var(--warn)"),
-    card("VT failed / filtered / dropped", `${vt.failedMax} / ${vt.filteredMax} / ${vt.droppedMax}`, vt.failedMax > 0 ? "var(--error)" : undefined),
-    card("VT elapsed / maxWait", `${vt.elapsedMinMs == null ? "—" : vt.elapsedMinMs.toFixed(1)}–${vt.elapsedMaxMs == null ? "—" : vt.elapsedMaxMs.toFixed(1)}ms / ${vt.maxWaitMs.toFixed(1)}ms`),
+    card("VideoToolbox health（全部）", health, vt.healthStates.healthy === vt.snapshots ? "var(--ok)" : "var(--warn)"),
+    card("VT main／SCK", `${vtMain.snapshots} 筆 · failed ${vtMain.failedMax} · filtered ${vtMain.filteredMax}`, vtMain.failedMax > 0 ? "var(--error)" : "var(--ok)"),
+    card("VT extension／ReplayKit", `${vtExt.snapshots} 筆 · failed ${vtExt.failedMax} · filtered ${vtExt.filteredMax}`, vtExt.failedMax > 0 ? "var(--error)" : "var(--ok)"),
+    card("VT maxWait main / extension", `${vtMain.maxWaitMs.toFixed(1)} / ${vtExt.maxWaitMs.toFixed(1)}ms`),
     card("FrameRateRegime", frameStates, (frame.states.sourceIdle || 0) > 0 ? "var(--warn)" : "var(--ok)"),
     card("Audio mixed zero / blocks", audio.lastMixedZero == null ? "—" : `${audio.lastMixedZero} / ${audio.lastMixedBlocks}`)
   );
@@ -519,6 +525,8 @@ function chartSeries(metric) {
     ["replayFailed", "replayFailed", "#ff6b6b"],
     ["replaySubmitMs", "replaySubmitMs", "#c084fc"],
     ["vtMaxWaitMs", "vtMaxWaitMs", "#4ade80"],
+    ["vtMainMaxWaitMs", "vtMainMaxWaitMs", "#6ea8fe"],
+    ["vtExtensionMaxWaitMs", "vtExtensionMaxWaitMs", "#f0b429"],
     ["vtFiltered", "vtFiltered", "#f0b429"],
     ["vtElapsedMs", "vtElapsedMs", "#6ea8fe"],
     ["gpuFailures", "gpuFailures", "#ff6b6b"],

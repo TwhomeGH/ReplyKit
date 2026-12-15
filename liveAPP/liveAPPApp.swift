@@ -168,7 +168,7 @@ final class AppLogPersister: @unchecked Sendable {
     }
     /// 在寫入佇列 flush 後複製快照，避免清空或追加造成範圍匯出混用版本。
     /// 僅管理 Caches/DiagnosticLogExports 的 UUID 工作目錄；七天前的匯出快取可清理。
-    func diagnosticSnapshot() async throws -> URL {
+    func diagnosticSnapshot(start: Date? = nil, end: Date? = nil) async throws -> URL {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 do {
@@ -177,6 +177,8 @@ final class AppLogPersister: @unchecked Sendable {
                         throw NSError(domain: "LogExport", code: 3,
                             userInfo: [NSLocalizedDescriptionKey: "日誌最近一次寫入失敗或仍待重試，請查看日誌 I/O 診斷後再匯出。"])
                     }
+                    // 關閉並同步後再讀主檔；下批 append 會重新開啟 handle。
+                    self.closeWriter(synchronize: true)
                     let manager = FileManager.default
                     let root = try manager.url(for: .cachesDirectory, in: .userDomainMask,
                         appropriateFor: nil, create: true).appendingPathComponent("DiagnosticLogExports", isDirectory: true)
@@ -196,7 +198,8 @@ final class AppLogPersister: @unchecked Sendable {
                     let snapshot = folder.appendingPathComponent("source.snapshot")
                     try self.importSealedExtensionLogs()
                     let archive = try LogArchiveStore.directory(beside: self.logURL)
-                    var sources = try LogArchiveStore.files(in: archive)
+                    let allArchives = try LogArchiveStore.files(in: archive)
+                    var sources = Self.archivesOverlapping(allArchives, start: start, end: end)
                     if manager.fileExists(atPath: self.logURL.path) { sources.append(self.logURL) }
                     try Data().write(to: snapshot)
                     let output = try FileHandle(forWritingTo: snapshot)
@@ -239,6 +242,25 @@ final class AppLogPersister: @unchecked Sendable {
     private let logFileName = "log.txt"
     private let maxLogFileLines = 5000
     private let trimMargin = 2000
+
+    /// 只選取與匯出範圍重疊的封存；檔名前綴是毫秒時間，下一檔起點是上一檔結束。
+    private static func archivesOverlapping(_ files: [URL], start: Date?, end: Date?) -> [URL] {
+        guard start != nil || end != nil else { return files }
+        let dates: [Date?] = files.map { url in
+            let prefix = url.lastPathComponent.prefix(20)
+            guard let ms = Double(prefix) else { return nil }
+            return Date(timeIntervalSince1970: ms / 1000)
+        }
+        var selected: [URL] = []
+        for (index, url) in files.enumerated() {
+            let fileStart = dates[index]
+            let nextStart = index + 1 < dates.count ? dates[index + 1] : nil
+            if let end, let fileStart, fileStart > end { continue }
+            if let start, let nextStart, nextStart < start { continue }
+            selected.append(url)
+        }
+        return selected
+    }
 
     // 記憶體累積 + 批次 flush：不再「每筆 log 開檔寫入」。
     // 累積滿 batchThreshold 筆或超過 flushDelay 秒（先到先 flush），
