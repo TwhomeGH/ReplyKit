@@ -1,5 +1,11 @@
 # 變更歷史
 
+## 2026.12.16 CI 依變更路徑分流（GMT+8）
+
+- `unit-tests.yml` 的 push／pull_request 加上 Swift 與 Xcode 專案路徑過濾；只改診斷檢視器、文件或非 App Swift 無關檔案時，不再跑 macOS simulator 的 iOS Unit Tests。
+- 新增 `script-tests.yml`（Ubuntu）：`Scripts/**` 變更時單獨跑 Python 檢視器、build info、release classifier、socket stress 等快速檢查。
+- `workflow_dispatch` 與 `workflow_call`（發布流程）不受路徑過濾影響。
+
 ## 2026.12.16 診斷圖表不再跨缺桶連線（GMT+8）
 
 - 時間序列圖只連接相鄰 bucket；稀疏快照（例如只有兩筆 FPS）改成標記點，不再用一條斜直線假裝中間有連續資料。

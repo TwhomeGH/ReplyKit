@@ -1,0 +1,50 @@
+name: Script Tests
+
+on:
+  pull_request:
+    paths:
+      - 'Scripts/**'
+      - '.github/workflows/script-tests.yml'
+  push:
+    branches: ["**"]
+    paths:
+      - 'Scripts/**'
+      - '.github/workflows/script-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: script-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test build information generator
+        run: python3 Scripts/test_build_info.py
+
+      - name: Verify CI summary parser
+        run: python3 Scripts/test_ci_test_summary.py
+
+      - name: Verify AltStore source updater
+        run: python3 Scripts/test_update_altstore_source.py
+
+      - name: Verify release classifier
+        run: python3 Scripts/test_classify_release.py
+
+      - name: Verify diagnostic viewer
+        run: python3 -m unittest Scripts.test_diagnostic_viewer
+
+      - name: Verify socket stress tool
+        run: python3 -m unittest Scripts.test_socket_stress
+
+      - name: Verify simulator selector
+        run: python3 Scripts/test_select_test_simulator.py

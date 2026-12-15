@@ -2,8 +2,40 @@ name: iOS Unit Tests
 
 on:
   pull_request:
+    paths:
+      - 'liveAPP/**'
+      - 'liveAPPTests/**'
+      - 'liveAPPUITests/**'
+      - 'ReplyKIT/**'
+      - 'ReplyKITNotification/**'
+      - 'ReplyKITSetupUI/**'
+      - 'SharedCapture/**'
+      - 'LiveActivityKit/**'
+      - 'liveAPPWidget/**'
+      - 'Packages/**'
+      - 'liveAPP.xcodeproj/**'
+      - 'Package.swift'
+      - 'Package.resolved'
+      - '.github/workflows/unit-tests.yml'
+      - '.github/actions/**'
   push:
     branches: ["**"]
+    paths:
+      - 'liveAPP/**'
+      - 'liveAPPTests/**'
+      - 'liveAPPUITests/**'
+      - 'ReplyKIT/**'
+      - 'ReplyKITNotification/**'
+      - 'ReplyKITSetupUI/**'
+      - 'SharedCapture/**'
+      - 'LiveActivityKit/**'
+      - 'liveAPPWidget/**'
+      - 'Packages/**'
+      - 'liveAPP.xcodeproj/**'
+      - 'Package.swift'
+      - 'Package.resolved'
+      - '.github/workflows/unit-tests.yml'
+      - '.github/actions/**'
   workflow_dispatch:
   workflow_call:
     inputs:
