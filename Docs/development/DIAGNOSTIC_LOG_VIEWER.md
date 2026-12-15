@@ -28,6 +28,14 @@ python Scripts/diagnostic_viewer.py <log.txt> --port 8777
 - 搜尋：訊息、分類、session 與 `key=value` 欄位一起搜尋；命中字串以 `<mark>` 高亮，訊息沒有命中但欄位／session 命中時自動展開欄位。
 - 鄰近檢視：可選前後 0／2／5／10 筆；符合篩選的列正常顯示，鄰近列以淡色背景區分。跨頁載入會依原始行號去重；若同一列後來成為符合項，會升級為正常符合列。
 - 欄位展開：每行可展開 `key=value`，不用在一大串文字裡找數字；高亮只用 DOM text node，不把日誌內容塞進 `innerHTML`。
+  - 支援巢狀欄位：`encoderHealth{state=healthy filtered=11}`、`meters{mixed{zero=1}}` 會展開成 `encoderHealth.state`、`encoderHealth.filtered`、`meters.mixed.zero`，同時保留原始巢狀字串。
+  - 時間戳支援前綴與毫秒：`UseESocket:2026/12/15 下午6:14:59.124: ReplyKit: ...` 會正確解析為有時間的行，不再被時間範圍與排序排除。
+- 總覽與管線指標：
+  - `/api/dashboard` 提供 ReplayKit Metal、GPU Rotator、VideoToolbox、FrameRateRegime、Audio mixed zero 的摘要卡片。
+  - Session 總表顯示 backend、開始／結束時間、行數、警告與錯誤；點列可直接篩選該 session。
+  - 時間序列圖表以自適應分桶（最多約 360 桶）顯示 `replayInFlight`、`replayBusyPercent`、`replayFailed`、`replaySubmitMs`、`vtMaxWaitMs`、`vtFiltered`、`vtElapsedMs`、`frameRate`（source／output FPS）、`gpuFailures` 與 `audioMixedZero`。
+  - 累積計數遇到 collector／pipeline 重建導致 counter reset 時會重新起算並在摘要標記 `resets`，不把 reset 當成負的增量。
+  - GPU／Metal 失敗事件列表可直接跳回原始行查上下文。
 - 分頁：預設 300 筆，按「載入更多」繼續。
 - 時間範圍：全部時間、最近 15 分鐘／1 小時／6 小時／24 小時，或自訂 `datetime-local` 起訖。
   - 靜態診斷檔的「最近 N」以**檔案最新時間**為錨點，不是以開啟瀏覽器的現在時間；這樣三天前的長測仍能正確看最後一小時。
@@ -41,6 +49,8 @@ TTWChatMessageServer 的 `/diagnostics` 是記憶體中的即時資料，因此�
 
 ## 判讀邊界
 
+- 總覽摘要與圖表是從日誌欄位聚合的輔助讀值，不取代原始事件；看異常仍需回到同一時間點的其他分類。
+- `ReplayVideoProcessing` 的 `failed` 是累積值，`resets` 表示 collector 或 pipeline 重建後 counter 歸零；兩者要一起看。
 - 這是「分類與搜尋」工具，不會自動判斷因果或修正時間軸。
 - `dropped`、`overflow`、`rebase` 是累積計數；看到非零不代表整個後續區段都在出錯，要搭配同一行的時間與其他欄位。
 - 真正的錯誤以 `error`／`failed`／`Reconnect` 等事件為準；工具只做初步分級，最後仍需回到原始事件與量測。

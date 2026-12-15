@@ -86,6 +86,22 @@
           border: 1px solid var(--border); background: var(--panel-2);
           color: var(--text); cursor: pointer; }
   .empty { color: var(--muted); padding: 24px 0; text-align: center; }
+  .overview { margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px;
+              background: var(--panel); padding: 10px 12px; }
+  .overview > summary { cursor: pointer; font-weight: 600; color: var(--text); }
+  .section-title { margin: 12px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .chart-wrap { background: #0d1015; border: 1px solid var(--border); border-radius: 8px;
+                padding: 8px; margin: 8px 0 10px; }
+  .chart-wrap svg { display: block; width: 100%; height: 210px; }
+  .metric-note { color: var(--muted); font-size: 12px; }
+  .session-table { max-height: 190px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  .session-table table { table-layout: auto; }
+  .session-table td, .session-table th { padding: 5px 7px; font-size: 12px; }
+  .session-table tr { cursor: pointer; }
+  .session-table tr:hover { background: var(--panel-2); }
+  .session-id { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+  .gpu-event { padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12px; color: #ffe2a3; }
+  .gpu-event:last-child { border-bottom: 0; }
   @media (max-width: 820px) {
     .layout { grid-template-columns: 1fr; grid-template-rows: minmax(64px, 18%) minmax(0, 1fr); }
     header { padding: 8px 12px; }
@@ -112,6 +128,30 @@
   </aside>
   <main>
     <div class="controls">
+    <details class="overview" id="overview" open>
+      <summary>總覽與管線指標（SCK／ReplayKit／VideoToolbox）</summary>
+      <div class="cards" id="pipelineCards"></div>
+      <div class="toolbar">
+        <select id="metric" title="時間序列指標">
+          <option value="replayInFlight">ReplayKit inFlight</option>
+          <option value="replayBusyPercent">ReplayKit busyPercent</option>
+          <option value="replayFailed">ReplayKit failed</option>
+          <option value="replaySubmitMs">ReplayKit submitToCompletionMs</option>
+          <option value="vtMaxWaitMs">VT maxWaitMs</option>
+          <option value="vtFiltered">VT filtered</option>
+          <option value="vtElapsedMs">VT elapsedMs</option>
+          <option value="frameRate">FrameRate source／output FPS</option>
+          <option value="gpuFailures">GPU Rotator failures</option>
+          <option value="audioMixedZero">Audio mixed zero blocks</option>
+        </select>
+        <span class="metric-note" id="metricNote"></span>
+      </div>
+      <div class="chart-wrap"><svg id="chart" role="img" aria-label="管線時間序列"></svg></div>
+      <div class="section-title">Session 總表（點列篩選日誌）</div>
+      <div class="session-table" id="sessionTable"></div>
+      <div class="section-title">GPU／Metal 事件</div>
+      <div id="gpuEvents"></div>
+    </details>
     <div class="cards" id="cards"></div>
     <div class="toolbar">
       <input id="search" type="search" placeholder="搜尋訊息、session、數值…" autocomplete="off">
@@ -161,6 +201,8 @@
 </div>
 <script>
 const state = { category: "", q: "", severity: "", session: "", context: 0, order: "asc", range: "all", from: 0, to: 0, latest: 0, offset: 0, limit: 300, total: 0 };
+let dashboard = null;
+const SVG_NS = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
 let searchTimer = 0;
 
@@ -402,14 +444,162 @@ $("reset").addEventListener("click", () => {
   load();
 });
 
-(async function boot() {
-  const response = await fetch("/api/summary");
-  if (!response.ok) {
-    $("fileMeta").textContent = "讀取失敗：" + response.status;
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+  return el;
+}
+
+function renderDashboard(d) {
+  dashboard = d;
+  const s = d.summary;
+  const replay = s.replay, vt = s.vt, gpu = s.gpu, frame = s.frameRate, audio = s.audio;
+  const health = Object.entries(vt.healthStates || {}).map(([k, v]) => `${k} ${v}`).join(" · ") || "—";
+  const frameStates = Object.entries(frame.states || {}).map(([k, v]) => `${k} ${v}`).join(" · ") || "—";
+  $("pipelineCards").replaceChildren(
+    card("ReplayKit Metal", `${replay.snapshots} 筆快照`),
+    card("Metal failed / inFlight max", `${replay.failedMax} / ${replay.inFlightMax}`, replay.failedMax > 0 ? "var(--error)" : "var(--ok)"),
+    card("Metal busy / submit max", `${replay.busyMax.toFixed(1)}% / ${replay.submitMsMax.toFixed(1)}ms`, replay.busyMax >= 90 ? "var(--warn)" : undefined),
+    card("GPU failures / rebuilds", `${gpu.failures} / ${gpu.rebuilds}`, gpu.failures > 0 ? "var(--error)" : "var(--ok)"),
+    card("VideoToolbox health", health, vt.healthStates.healthy === vt.snapshots ? "var(--ok)" : "var(--warn)"),
+    card("VT failed / filtered / dropped", `${vt.failedMax} / ${vt.filteredMax} / ${vt.droppedMax}`, vt.failedMax > 0 ? "var(--error)" : undefined),
+    card("VT elapsed / maxWait", `${vt.elapsedMinMs == null ? "—" : vt.elapsedMinMs.toFixed(1)}–${vt.elapsedMaxMs == null ? "—" : vt.elapsedMaxMs.toFixed(1)}ms / ${vt.maxWaitMs.toFixed(1)}ms`),
+    card("FrameRateRegime", frameStates, (frame.states.sourceIdle || 0) > 0 ? "var(--warn)" : "var(--ok)"),
+    card("Audio mixed zero / blocks", audio.lastMixedZero == null ? "—" : `${audio.lastMixedZero} / ${audio.lastMixedBlocks}`)
+  );
+  const table = document.createElement("table");
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const label of ["Session", "Backend", "開始", "結束", "行數", "警告", "錯誤"]) {
+    headRow.appendChild(text("th", label));
+  }
+  thead.appendChild(headRow);
+  const tbody = document.createElement("tbody");
+  for (const session of d.sessions || []) {
+    const tr = document.createElement("tr");
+    tr.title = "只顯示此次 session";
+    const idCell = document.createElement("td");
+    idCell.className = "session-id";
+    idCell.textContent = session.id;
+    tr.appendChild(idCell);
+    tr.appendChild(text("td", session.backend));
+    tr.appendChild(text("td", formatTime(session.start)));
+    tr.appendChild(text("td", formatTime(session.end)));
+    tr.appendChild(text("td", session.lines));
+    tr.appendChild(text("td", session.warn));
+    tr.appendChild(text("td", session.error));
+    tr.onclick = () => {
+      state.session = session.id;
+      state.offset = 0;
+      if ([...$("session").options].some((option) => option.value === session.id)) {
+        $("session").value = session.id;
+      }
+      load();
+    };
+    tbody.appendChild(tr);
+  }
+  table.append(thead, tbody);
+  $("sessionTable").replaceChildren(table);
+  const events = $("gpuEvents");
+  events.replaceChildren();
+  if (!gpu.events || gpu.events.length === 0) {
+    events.appendChild(text("div", "沒有 GPU／Metal 失敗事件。"));
+  } else {
+    for (const event of gpu.events) {
+      events.appendChild(text("div", `${event.time || ""}  #${event.n}  ${event.message}`)).className = "gpu-event";
+    }
+  }
+  renderChart();
+}
+
+function chartSeries(metric) {
+  const series = [
+    ["replayInFlight", "replayInFlight", "#f0b429"],
+    ["replayBusyPercent", "replayBusyPercent", "#6ea8fe"],
+    ["replayFailed", "replayFailed", "#ff6b6b"],
+    ["replaySubmitMs", "replaySubmitMs", "#c084fc"],
+    ["vtMaxWaitMs", "vtMaxWaitMs", "#4ade80"],
+    ["vtFiltered", "vtFiltered", "#f0b429"],
+    ["vtElapsedMs", "vtElapsedMs", "#6ea8fe"],
+    ["gpuFailures", "gpuFailures", "#ff6b6b"],
+    ["audioMixedZero", "audioMixedZero", "#c084fc"],
+  ];
+  if (metric === "frameRate") {
+    return [["sourceFPS", "sourceFPS", "#6ea8fe"], ["outputFPS", "outputFPS", "#4ade80"]];
+  }
+  const found = series.find(([key]) => key === metric);
+  return found ? [found] : [];
+}
+
+function renderChart() {
+  const svg = $("chart");
+  svg.replaceChildren();
+  if (!dashboard) return;
+  const metric = $("metric").value;
+  const selected = chartSeries(metric);
+  const rows = [];
+  for (const point of dashboard.series || []) {
+    const values = {};
+    let has = false;
+    for (const [key] of selected) {
+      if (Number.isFinite(point[key])) { values[key] = point[key]; has = true; }
+    }
+    if (has) rows.push({ t: point.t, values });
+  }
+  if (!rows.length) {
+    svg.appendChild(svgEl("text", { x: 12, y: 28, fill: "#9aa3b2", "font-size": 13 })).textContent = "這個指標在此日誌沒有資料。";
+    $("metricNote").textContent = "";
     return;
   }
-  const summary = await response.json();
+  const W = 1000, H = 210, padL = 52, padR = 14, padT = 14, padB = 24;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const allValues = rows.flatMap((row) => Object.values(row.values));
+  let minY = Math.min(...allValues), maxY = Math.max(...allValues);
+  if (minY === maxY) { minY -= 1; maxY += 1; }
+  const padY = (maxY - minY) * 0.08;
+  minY -= padY; maxY += padY;
+  const minT = rows[0].t, maxT = rows[rows.length - 1].t || minT + 1;
+  const x = (t) => padL + (t - minT) / Math.max(1, maxT - minT) * (W - padL - padR);
+  const y = (v) => padT + (1 - (v - minY) / (maxY - minY)) * (H - padT - padB);
+  for (let i = 0; i <= 4; i++) {
+    const value = minY + (maxY - minY) * i / 4;
+    const yy = y(value);
+    svg.appendChild(svgEl("line", { x1: padL, x2: W - padR, y1: yy, y2: yy, stroke: "#303641", "stroke-width": 1 }));
+    const label = svgEl("text", { x: padL - 6, y: yy + 4, fill: "#9aa3b2", "font-size": 10, "text-anchor": "end" });
+    label.textContent = Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(2);
+    svg.appendChild(label);
+  }
+  svg.appendChild(Object.assign(svgEl("text", { x: padL, y: H - 6, fill: "#9aa3b2", "font-size": 10 }), { textContent: formatTime(minT) }));
+  const endLabel = svgEl("text", { x: W - padR, y: H - 6, fill: "#9aa3b2", "font-size": 10, "text-anchor": "end" });
+  endLabel.textContent = formatTime(maxT);
+  svg.appendChild(endLabel);
+  for (const [key, labelText, color] of selected) {
+    const pts = rows.filter((row) => Number.isFinite(row.values[key]));
+    if (!pts.length) continue;
+    const path = pts.map((row, index) => `${index ? "L" : "M"}${x(row.t).toFixed(1)},${y(row.values[key]).toFixed(1)}`).join(" ");
+    svg.appendChild(svgEl("path", { d: path, fill: "none", stroke: color, "stroke-width": 1.8, "stroke-linejoin": "round" }));
+  }
+  const summary = selected.map(([key, labelText]) => {
+    const vals = rows.map((row) => row.values[key]).filter(Number.isFinite);
+    if (!vals.length) return "";
+    const lastValue = rows[rows.length - 1].values[key];
+    return `${labelText}: min ${Math.min(...vals).toFixed(2)} · max ${Math.max(...vals).toFixed(2)} · last ${Number.isFinite(lastValue) ? lastValue.toFixed(2) : "—"}`;
+  }).filter(Boolean).join("   |   ");
+  $("metricNote").textContent = `${summary} · 每 ${Math.round(dashboard.bucketMs / 1000)} 秒一桶 · ${rows.length} 桶`;
+}
+
+(async function boot() {
+  const [summaryResponse, dashboardResponse] = await Promise.all([
+    fetch("/api/summary"), fetch("/api/dashboard")
+  ]);
+  if (!summaryResponse.ok) {
+    $("fileMeta").textContent = "讀取失敗：" + summaryResponse.status;
+    return;
+  }
+  const summary = await summaryResponse.json();
   renderSummary(summary);
+  if (dashboardResponse.ok) renderDashboard(await dashboardResponse.json());
+  $("metric").addEventListener("change", renderChart);
   await load();
 })();
 </script>

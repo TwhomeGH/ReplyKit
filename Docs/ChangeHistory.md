@@ -1,5 +1,12 @@
 # 變更歷史
 
+## 2026.12.15 診斷檢視器加入結構化總覽與時間序列（GMT+8）
+
+- `diagnostic_viewer.py` 修正前綴時間戳（如 `UseESocket:`、`HaishinKit:`）與毫秒解析；時間範圍、排序與分桶不再漏掉 ReplayKit／HaishinKit 行。
+- 欄位解析支援巢狀 `key{...}`、`key[...]` 並展開點號葉節點；`diagnostic_viewer.html` 新增管線摘要卡片、Session 總表、GPU／Metal 事件列表與可選指標的 SVG 時間序列圖。
+- 新增 `/api/dashboard`：聚合 ReplayKit Metal、GPU Rotator、VideoToolbox、FrameRateRegime、SCK 處理與 Audio mixed zero；累積計數重建時記錄 `resets`。
+- 用實際 5 小時長測日誌（136,818 行）驗證解析與儀表板載入；`Scripts/test_diagnostic_viewer.py` 新增前綴時間戳、巢狀欄位與 counter reset 測試（13 項通過）。
+
 ## 2026.12.13 SCK 改用 App 時鐘（GMT+8）
 
 - ScreenCaptureKit 的混音時鐘改為固定 App 軌（`mainTrack=0`）；mic 只作為輸入軌。

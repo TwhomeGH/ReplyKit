@@ -81,6 +81,53 @@ class DiagnosticViewerTests(unittest.TestCase):
                 text,
             )
 
+    def test_prefixed_timestamp_with_milliseconds_and_nested_fields(self):
+        line = viewer.parse_line(
+            1,
+            "UseESocket:2026/12/15 下午6:14:59.124: ReplyKit: [ReplayVideoProcessing] "
+            "path=metal submitted=563 completed=563 failed=0 inFlight=0 busyPercent=64.6",
+        )
+        self.assertEqual(line.category, "ReplayVideoProcessing")
+        self.assertTrue(line.time)
+        self.assertIsNotNone(line.epoch_ms)
+        self.assertEqual(line.fields["submitted"], "563")
+        nested = viewer.parse_line(
+            2,
+            "2026/12/15 下午6:14:59: HaishinKit:[CaptureTransport] "
+            "encoderHealth{state=healthy failed=0 filtered=11} "
+            "encoderPressure{state=normal maxWaitMs=96.4}",
+        )
+        self.assertEqual(nested.fields["encoderHealth.state"], "healthy")
+        self.assertEqual(nested.fields["encoderHealth.filtered"], "11")
+        self.assertEqual(nested.fields["encoderPressure.maxWaitMs"], "96.4")
+
+    def test_dashboard_summarizes_counters_reset_and_gpu_event(self):
+        lines = self.parse([
+            "UseESocket:2026/12/15 下午6:00:00.000: ReplyKit: [ReplayVideoProcessing] "
+            "path=metal tracker=T1 submitted=100 completed=100 failed=0 inFlight=1 busyPercent=50",
+            "UseESocket:2026/12/15 下午6:00:05.000: ReplyKit: [ReplayVideoProcessing] "
+            "path=metal tracker=T1 submitted=50 completed=50 failed=1 inFlight=2 busyPercent=60",
+            "UseESocket:2026/12/15 下午6:00:05.100: ReplyKit: [GPU Rotator] Metal 失敗[1/5]: commandBuffer 逾時",
+            "2026/12/15 下午6:00:06: HaishinKit:[CaptureTransport] VideoQueue publish=1 "
+            "encoderHealth{state=healthy failed=0 dropped=0 filtered=11} "
+            "encoderPressure{state=normal maxWaitMs=20 elapsedMs=14} "
+            "encoder{encoderSessionChanged=1 encoderSubmitted=50 encoderDelivered=50}",
+            "2026/12/15 下午6:00:07: liveApp:[FrameRateRegime] source=ReplayKit state=normal sourceFPS=60 outputFPS=59",
+            "2026/12/15 下午6:00:08: liveApp:[CaptureAudioPipeline] mixed=100 "
+            "meters{app{blocks=10 zero=0} mic{blocks=10 zero=0} mixed{blocks=10 zero=1}} rms=[0.1, 0.1]",
+        ])
+        dashboard = viewer.build_dashboard(lines)
+        replay = dashboard["summary"]["replay"]
+        self.assertEqual(replay["resets"], 1)
+        self.assertEqual(replay["submittedTotal"], 150)
+        self.assertEqual(dashboard["summary"]["gpu"]["failures"], 1)
+        vt = dashboard["summary"]["vt"]
+        self.assertEqual(vt["healthStates"]["healthy"], 1)
+        self.assertEqual(vt["filteredMax"], 11)
+        self.assertEqual(dashboard["summary"]["frameRate"]["lastSourceFPS"], 60)
+        self.assertEqual(dashboard["summary"]["audio"]["lastMixedZero"], 1)
+        self.assertTrue(dashboard["series"])
+
     def test_time_range_excludes_lines_without_timestamp(self):
         lines = self.parse([
             "2026/11/26 晚上9:00:00: liveApp:[A] first",
