@@ -1,5 +1,10 @@
 # 變更歷史
 
+## 2026.12.16 診斷檢視器改為單一主滾動區（GMT+8）
+
+- 診斷檢視器的總覽與日誌表原本各自在 `.controls`、`.log-scroll` 內捲動，長日誌時需要來回切換兩個滾動區。
+- 改為 `main` 單一捲動容器；總覽、指標圖、Session 表與日誌列在同一頁面連續捲動，表頭 sticky 仍隨主捲動區定位。
+
 ## 2026.12.16 修正擴展日誌 race 與診斷匯出範圍（GMT+8）
 
 - `ReplyKIT/Event.swift` 的 `LogManager.logQueue` 改為 serial queue；`forceFlush()` 與 `setupFlushTimer()` 統一切到 logQueue 上執行，避免 `localLogBuffer`／`batcher`／timer 與呼叫端跨執行緒同時存取。

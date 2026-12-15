@@ -37,9 +37,10 @@
   button.cat.active { background: #2a3a55; color: #dbe8ff; }
   button.cat .count { color: var(--muted); font-variant-numeric: tabular-nums; }
   /* 僅紀錄區捲動，搜尋與統計不隨長日誌離開畫面。 */
-  main { padding: 16px; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-  .controls { flex: none; max-height: 45%; overflow: auto; }
-  .log-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  main { padding: 16px; min-width: 0; min-height: 0; display: block; overflow-y: auto;
+         overscroll-behavior: contain; }
+  .controls { flex: none; max-height: none; overflow: visible; }
+  .log-scroll { flex: 1; min-height: 0; overflow: visible; }
   .status { flex: none; }
   select { max-width: 100%; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -107,6 +108,7 @@
     header { padding: 8px 12px; }
     header .meta { max-height: 3em; overflow: auto; }
     main { padding: 8px; }
+    .controls { max-height: none; overflow: visible; }
     .cards { grid-template-columns: repeat(5, minmax(125px, 1fr)); overflow-x: auto; }
     input[type="search"] { min-width: 0; width: 100%; }
     aside { min-height: 0; overflow: auto; overscroll-behavior: contain; border-right: 0; border-bottom: 1px solid var(--border);
@@ -377,7 +379,6 @@ function renderRows(data, append) {
 async function load(append = false) {
   if (!append) {
     state.offset = 0;
-    $("logScroll").scrollTop = 0;
     $("status").textContent = "載入中…";
   }
   const params = new URLSearchParams({
