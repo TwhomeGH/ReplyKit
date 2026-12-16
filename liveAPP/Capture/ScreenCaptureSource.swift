@@ -676,7 +676,8 @@ private final class ScreenSamplePump: NSObject, SCStreamOutput, @unchecked Senda
         }
         await conn.setOnLog { [weak self] event in
             if StreamLogPolicy.transport(event.level, always: event.always,
-                                         detailed: logDetailed) {
+                                         detailed: logDetailed,
+                                         message: event.message + " " + (event.detail ?? "")) {
                 let detail = StreamLogPolicy.sanitize(event.message + " " + (event.detail ?? ""), secrets: logSecrets)
                 StreamLogReceiver.shared.enqueue(title: "HaishinKit",
                     message: "[CaptureTransport] session=\(logSession) level=\(event.level) \(detail)")

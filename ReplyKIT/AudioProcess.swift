@@ -171,6 +171,10 @@ func pcmBitrate(from sampleBuffer: CMSampleBuffer) -> [String:Any] {
 // MARK: 音量更新
 final class VolumeNotifier {
     var isActive = true
+    private var lastLoggedApp: Float = -1
+    private var lastLoggedMic: Float = -1
+    private var lastLogTime: Double = -Double.infinity
+    private var pendingUpdates = 0
 
     func cleanup() {
         self.isActive = false
@@ -205,7 +209,21 @@ final class VolumeNotifier {
             changed = true
         }
         guard changed else { return }
-        sendlog(message: "[Volume] app=\(formatLinearVolumeForLog(SocketClient.shared.latestAppVolume)) mic=\(formatLinearVolumeForLog(SocketClient.shared.latestMicVolume))")
+        pendingUpdates += 1
+        let appValue = SocketClient.shared.latestAppVolume
+        let micValue = SocketClient.shared.latestMicVolume
+        let now = CFAbsoluteTimeGetCurrent()
+        let significantChange = lastLogTime == -Double.infinity
+            || abs(appValue - lastLoggedApp) >= 0.02
+            || abs(micValue - lastLoggedMic) >= 0.02
+        if significantChange || now - lastLogTime >= 30 {
+            let elapsed = lastLogTime == -Double.infinity ? 0 : now - lastLogTime
+            sendlog(message: "[Volume] app=\(formatLinearVolumeForLog(appValue)) mic=\(formatLinearVolumeForLog(micValue)) updates=\(pendingUpdates) interval=\(String(format: "%.1f", elapsed))s")
+            lastLoggedApp = appValue
+            lastLoggedMic = micValue
+            lastLogTime = now
+            pendingUpdates = 0
+        }
         SocketClient.shared.flushVolumeBatch()
         if !RPConfig.isSideload {
             CFNotificationCenterPostNotification(

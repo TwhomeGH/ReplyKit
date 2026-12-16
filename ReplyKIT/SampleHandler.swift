@@ -779,8 +779,10 @@ class SampleHandler: RPBroadcastSampleHandler , @unchecked Sendable{
                 // 包含底層低頻 publish timeline；診斷開關於開始推流前啟用。
                 let logSecrets = [self.rtmpURL ?? "", self.rtmpKey ?? ""]
                 await self.session.connection?.setOnLog { event in
-                    guard StreamLogPolicy.transport(event.level, always: event.always,
-                        detailed: RPConfig.shared.state.enableRTMPLog) else { return }
+                    guard StreamLogPolicy.transport(
+                        event.level, always: event.always,
+                        detailed: RPConfig.shared.state.enableRTMPLog,
+                        message: event.message + " " + (event.detail ?? "")) else { return }
                     let detail = StreamLogPolicy.sanitize(event.message + " " + (event.detail ?? ""), secrets: logSecrets)
                     StreamLogReceiver.shared.enqueue(title: "HaishinKit", message: "[RTMP] \(event.level) \(detail)")
                 }

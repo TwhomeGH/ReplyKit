@@ -4,8 +4,19 @@ import RTMPHaishinKit
 
 /// App 與擴展共用的篩選契約；文字分類只作舊版底層相容，不影響 telemetry。
 enum StreamLogPolicy {
-    static func transport(_ level: RTMPLogLevel, always: Bool, detailed: Bool) -> Bool {
-        always || level == .warn || level == .error || (detailed && level != .trace)
+    static func transport(_ level: RTMPLogLevel, always: Bool, detailed: Bool,
+                          message: String = "") -> Bool {
+        guard always || level == .warn || level == .error || (detailed && level != .trace) else {
+            return false
+        }
+        if !always, isRepeatedTransportNoise(message) { return false }
+        return true
+    }
+
+    /// 每秒 pending frames 與每個 sequence header 對診斷附表價值低，會淹沒其他傳輸事件。
+    static func isRepeatedTransportNoise(_ message: String) -> Bool {
+        message.contains("[60FPS Debug] pending frames")
+            || message.contains("video sequence header queued")
     }
 
     /// 底層尚未提供結構化分類；新增摘要只在此維護，不散落於擷取來源。

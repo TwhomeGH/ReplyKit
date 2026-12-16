@@ -12,6 +12,12 @@ struct StreamLogPolicyTests {
         #expect(!StreamLogPolicy.transport(.debug, always: false, detailed: false))
         #expect(StreamLogPolicy.transport(.debug, always: false, detailed: true))
         #expect(!StreamLogPolicy.transport(.trace, always: false, detailed: true))
+        #expect(!StreamLogPolicy.transport(.info, always: false, detailed: true,
+            message: "VideoCodec: [60FPS Debug] pending frames = 1"))
+        #expect(!StreamLogPolicy.transport(.debug, always: false, detailed: true,
+            message: "video sequence header queued size=40"))
+        #expect(StreamLogPolicy.transport(.warn, always: true, detailed: false,
+            message: "[60FPS Debug] pending frames = 1"))
     }
 
     @Test("核心摘要相容規則不放行逐幀文字")

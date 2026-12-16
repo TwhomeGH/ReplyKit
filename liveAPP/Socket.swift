@@ -712,6 +712,9 @@ class SocketServer:ObservableObject, @unchecked Sendable {
     private var lastMessageTime: Date = .distantPast
     /// 訊息節流的時間間隔，單位為秒。
     private let messageThrottleInterval: TimeInterval = 0.05
+    /// logbatch 附帶的上一次音量回報；避免每個 log 批次都重複寫一筆 [Volume] recv。
+    private var lastLoggedBatchVolume: (app: Float, mic: Float)?
+    private var lastLoggedBatchVolumeTime: Double = -Double.infinity
 
 
     /// 透過 SocketServer 接收字典資料，並在必要時進行訊息節流。
@@ -1645,7 +1648,15 @@ class SocketServer:ObservableObject, @unchecked Sendable {
                 let batch = try decoder.decode(LogBatchPayload.self, from: data)
                 if let appVol = batch.appVol, let micVol = batch.micVol {
                     if appVol > 0.0 || micVol > 0.0 {
-                        logTo("[Volume] recv app=\(AudioLogFormatting.linearVolume(appVol)) mic=\(AudioLogFormatting.linearVolume(micVol))")
+                        let now = CFAbsoluteTimeGetCurrent()
+                        let changed = lastLoggedBatchVolume.map {
+                            abs($0.app - appVol) >= 0.02 || abs($0.mic - micVol) >= 0.02
+                        } ?? true
+                        if changed || now - lastLoggedBatchVolumeTime >= 30 {
+                            lastLoggedBatchVolume = (appVol, micVol)
+                            lastLoggedBatchVolumeTime = now
+                            logTo("[Volume] recv app=\(AudioLogFormatting.linearVolume(appVol)) mic=\(AudioLogFormatting.linearVolume(micVol))")
+                        }
                         Task { @MainActor in
                             LiveVolumeModel.shared.updateVolumes(mic: micVol, app: appVol)
                         }

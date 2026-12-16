@@ -182,10 +182,9 @@ final class VideoHealthMonitor {
     }
 }
 
-/// 只記錄 ReplayKit 輸入音訊格式變化，與串流編碼器的 AAC 設定分開。
+/// 只記錄 ReplayKit 輸入音訊格式變化；samples/buffer 抖動不重複輸出。
 final class AudioFormatLogger {
     private var lastFormats: [String: (format: AudioStreamBasicDescription, samples: Int)] = [:]
-    private var lastLogTimes: [String: Double] = [:]
 
     func record(_ buffer: CMSampleBuffer, trackType: AudioTrackType) {
         guard let description = CMSampleBufferGetFormatDescription(buffer),
@@ -193,7 +192,7 @@ final class AudioFormatLogger {
         let format = pointer.pointee
         let samples = CMSampleBufferGetNumSamples(buffer)
         let track = trackType == .app ? "app" : "mic"
-        if let previous = lastFormats[track], previous.samples == samples {
+        if let previous = lastFormats[track] {
             let old = previous.format
             if old.mFormatID == format.mFormatID, old.mFormatFlags == format.mFormatFlags,
                old.mSampleRate == format.mSampleRate, old.mChannelsPerFrame == format.mChannelsPerFrame,
@@ -202,10 +201,7 @@ final class AudioFormatLogger {
                 return
             }
         }
-        let now = CACurrentMediaTime()
-        guard now - (lastLogTimes[track] ?? -Double.infinity) >= 5 else { return }
         lastFormats[track] = (format, samples)
-        lastLogTimes[track] = now
         let signature = "id:\(format.mFormatID) flags:\(format.mFormatFlags) rate:\(format.mSampleRate) ch:\(format.mChannelsPerFrame) bits:\(format.mBitsPerChannel) bytes/frame:\(format.mBytesPerFrame) bytes/packet:\(format.mBytesPerPacket) frames/packet:\(format.mFramesPerPacket) samples/buffer:\(samples)"
         let bytes = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: format.mFormatID >> $0) }
         let codec = String(bytes: bytes, encoding: .ascii) ?? String(format.mFormatID)
