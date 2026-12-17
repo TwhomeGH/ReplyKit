@@ -1,5 +1,10 @@
 # 變更歷史
 
+## 2026.12.17 更新 HaishinKit：音訊 rebase 丟棄舊片段、VFR keyframe frame count（GMT+8）
+
+- 兩份 `Package.resolved` 更新到 HaishinKit `69ef729b4cfe2d0e78b7d5002d083e70230af988`。
+- 包含大 PTS gap rebase 不再重播 gap 前舊片段、`AudioMixerTrack` 重設 converter，以及 `expectedFrameRate` 不再換算固定 120 frames／實測幀率更新 keyframe frame count。
+
 ## 2026.12.16 降低高頻日誌體積（GMT+8）
 
 - `[Volume]`：主 App `logbatch` 接收日誌只在音量變化 ≥0.02 或每 30 秒記錄；擴展 `VolumeNotifier` 同樣節流並附 `updates`／`interval`，不再每個 RMS 更新都寫一筆。
